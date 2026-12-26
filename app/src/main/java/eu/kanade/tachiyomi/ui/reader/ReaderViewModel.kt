@@ -45,7 +45,9 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.MangaTranslator
 import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
+import eu.kanade.tachiyomi.ui.reader.translation.TranslationSettings
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
@@ -112,6 +114,7 @@ class ReaderViewModel(
     private val downloadProvider: DownloadProvider,
     private val imageSaver: ImageSaver,
     val readerPreferences: ReaderPreferences,
+    translationSettings: TranslationSettings,
     private val basePreferences: BasePreferences,
     private val downloadPreferences: DownloadPreferences,
     private val trackPreferences: TrackPreferences,
@@ -144,7 +147,9 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
-    internal val translation = ReaderTranslation(viewModelScope)
+    internal val translation = ReaderTranslation(viewModelScope) {
+        MangaTranslator(it, translationSettings.models, manga?.language ?: source?.language)
+    }
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.

@@ -3,140 +3,365 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.mlkit.nl.translate.TranslateLanguage
+import eu.kanade.tachiyomi.ui.reader.translation.Provider
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationServer
-import eu.kanade.tachiyomi.ui.reader.translation.isValid
+import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 
+internal val Provider.engineLabel get() = when (this) {
+    Provider.ML_KIT -> MR.strings.translation_mlkit
+    Provider.LOCAL -> MR.strings.translation_local
+    Provider.GOOGLE -> MR.strings.translation_google
+    Provider.MY_MEMORY -> MR.strings.translation_memory
+    Provider.DEEPL -> MR.strings.translation_deepl
+    Provider.LIBRE -> MR.strings.translation_libre
+    Provider.GEMINI -> MR.strings.translation_gemini
+    Provider.AZURE -> MR.strings.translation_azure
+    Provider.OPEN_AI -> MR.strings.translation_server
+}
+
+private val Provider.description get() = when (this) {
+    Provider.ML_KIT -> MR.strings.translation_mlkit_note
+    Provider.LOCAL -> MR.strings.translation_local_note
+    Provider.GOOGLE -> MR.strings.translation_google_note
+    Provider.MY_MEMORY -> MR.strings.translation_memory_note
+    Provider.DEEPL -> MR.strings.translation_deepl_note
+    Provider.LIBRE -> MR.strings.translation_libre_note
+    Provider.GEMINI -> MR.strings.translation_gemini_note
+    Provider.AZURE -> MR.strings.translation_azure_note
+    Provider.OPEN_AI -> MR.strings.translation_server_note
+}
+
 @Composable
-internal fun TranslationDialog(
-    initial: TranslationOptions,
-    onStart: (TranslationOptions) -> Unit,
+internal fun TranslationDialog(onStart: (TranslationOptions) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.imePadding().padding(12.dp).widthIn(max = 560.dp).fillMaxHeight(0.91f),
+        ) {
+            TranslationEditor(onDismiss = onDismiss, onStart = onStart)
+        }
+    }
+}
+
+@Composable
+internal fun TranslationEditor(
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onStart: ((TranslationOptions) -> Unit)? = null,
 ) {
-    var source by remember { mutableStateOf(initial.source) }
-    var target by remember { mutableStateOf(initial.target) }
-    var mode by remember { mutableStateOf(initial.mode) }
-    var useServer by remember { mutableStateOf(initial.server != null) }
-    var endpoint by remember { mutableStateOf(initial.server?.endpoint ?: "http://127.0.0.1:8080/v1/chat/completions") }
-    var model by remember { mutableStateOf(initial.server?.model.orEmpty()) }
-    val token = remember { TextFieldState(initial.server?.token.orEmpty()) }
-    val server = if (useServer) {
-        TranslationServer(endpoint.trim(), model.trim(), token.text.toString().trim())
-    } else {
-        null
+    val settings = LocalContext.current.appGraph.translationSettings
+    val saved by settings.options.collectAsState()
+    val initial = saved
+    if (initial == null) {
+        CircularProgressIndicator()
+        return
     }
-    val targets = remember {
-        TranslateLanguage.getAllLanguages().associateWith { Locale.forLanguageTag(it).displayLanguage }
-            .toList().sortedBy { it.second }.toMap()
+    var draft by remember { mutableStateOf(initial) }
+    val models by settings.models.storage.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    val engines = listOfNotNull(draft.primary, draft.fallback)
+    val usesLocal = Provider.LOCAL in engines
+    var manage by remember { mutableStateOf(false) }
+    val selected = models.installed.find { it.name == draft.localModel }
+    val missing = engines.firstOrNull { !draft.configured(it) }
+    val error = when {
+        draft.source == draft.target -> stringResource(MR.strings.translation_same)
+        usesLocal && (selected == null || !models.compatible(selected)) ->
+            stringResource(MR.strings.translation_model_required)
+        missing != null -> stringResource(MR.strings.translation_required, stringResource(missing.engineLabel))
+        else -> null
     }
-    val sources = remember {
-        // The bundled recognizers support these scripts, a subset of the translation languages.
-        val codes = listOf(
-            "ja", "ko", "zh", "en", "fr", "es", "pt", "de", "it", "id", "ms", "vi", "tr",
-            "af", "ca", "cs", "cy", "da", "eo", "et", "fi", "ga", "gl", "hr", "ht", "hu",
-            "is", "lt", "lv", "mt", "nl", "no", "pl", "ro", "sk", "sl", "sq", "sv", "sw",
-        )
-        codes.filter { it in targets }.associateWith { targets.getValue(it) }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.action_translate)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Choice(stringResource(MR.strings.translation_source), sources, source) { source = it }
-                Choice(stringResource(MR.strings.translation_target), targets, target) { target = it }
-                Choice(
-                    stringResource(MR.strings.translation_mode),
-                    mapOf(
-                        TranslationMode.PAGE to stringResource(MR.strings.translation_page),
-                        TranslationMode.READING to stringResource(MR.strings.translation_reading),
-                        TranslationMode.CHAPTER to stringResource(MR.strings.translation_chapter),
-                    ),
-                    mode,
-                ) { mode = it }
-                if (mode != TranslationMode.PAGE) {
-                    val hint = if (mode == TranslationMode.CHAPTER) {
-                        MR.strings.translation_chapter_note
-                    } else {
-                        MR.strings.translation_reading_note
+
+    Column(modifier.fillMaxWidth()) {
+        if (onStart != null) {
+            Text(
+                stringResource(MR.strings.action_translate),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SelectionCard {
+                LanguageOptions(draft) { draft = it }
+            }
+            SelectionCard {
+                EngineOptions(draft, compact = onStart != null, update = { draft = it }) { engine ->
+                    key(engine) {
+                        if (engine == Provider.LOCAL) {
+                            ModelManager(settings.models, draft.localModel) { name ->
+                                draft = draft.copy(localModel = name)
+                            }
+                        } else if (engine.configurable) {
+                            ProviderFields(engine, draft.config(engine)) {
+                                draft = draft.copy(servers = draft.servers + (engine to it))
+                            }
+                        }
                     }
-                    Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
                 }
-                Choice(
-                    stringResource(MR.strings.translation_engine),
-                    mapOf(
-                        false to stringResource(MR.strings.translation_mlkit),
-                        true to stringResource(MR.strings.translation_server),
-                    ),
-                    useServer,
-                ) { useServer = it }
-                if (useServer) {
-                    Text(stringResource(MR.strings.translation_server_note), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = endpoint,
-                        onValueChange = { endpoint = it },
-                        label = { Text(stringResource(MR.strings.translation_endpoint)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        label = { Text(stringResource(MR.strings.translation_model)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedSecureTextField(
-                        state = token,
-                        label = { Text(stringResource(MR.strings.translation_key)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (engines.any { it.online }) Note(stringResource(MR.strings.translation_privacy))
+            }
+            if (!usesLocal) {
+                if (manage) {
+                    SelectionCard {
+                        ModelManager(settings.models, draft.localModel) { name ->
+                            draft = draft.copy(localModel = name)
+                        }
+                    }
                 } else {
-                    Text(stringResource(MR.strings.translation_mlkit_note), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { manage = true }) { Text(stringResource(MR.strings.translation_manage)) }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = source != target && server?.isValid() != false,
-                onClick = { onStart(TranslationOptions(source, target, mode, server)) },
-            ) {
-                Text(stringResource(MR.strings.action_translate))
+            if (engines.any { it.hasModel || it == Provider.LOCAL }) {
+                OutlinedTextField(
+                    value = draft.prompt,
+                    onValueChange = { draft = draft.copy(prompt = it.take(180)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(MR.strings.translation_instructions)) },
+                    placeholder = { Text(stringResource(MR.strings.translation_instructions_hint)) },
+                )
             }
-        },
-        dismissButton = {
+        }
+        HorizontalDivider()
+        if (error != null || saveFailed) {
+            Text(
+                error ?: stringResource(MR.strings.translation_save_failed),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
             TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
-        },
+            Button(
+                enabled = !saving && error == null,
+                onClick = {
+                    val options = draft
+                    saving = true
+                    scope.launch {
+                        saveFailed = !settings.save(options)
+                        saving = false
+                        if (!saveFailed) {
+                            if (onStart == null) onDismiss() else onStart(options)
+                        }
+                    }
+                },
+            ) {
+                val label = when {
+                    saving -> MR.strings.translation_saving
+                    onStart == null -> MR.strings.action_save
+                    else -> MR.strings.action_translate
+                }
+                Text(stringResource(label))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SelectionCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun LanguageOptions(options: TranslationOptions, update: (TranslationOptions) -> Unit) {
+    val targets = remember {
+        TranslateLanguage.getAllLanguages().associateWith {
+            val locale = Locale.forLanguageTag(it)
+            val native = locale.getDisplayLanguage(locale)
+            if (locale.displayLanguage.equals(native, true)) native else "${locale.displayLanguage} · $native"
+        }.toList().sortedBy { it.second }.toMap()
+    }
+    val codes = listOf(
+        "ja", "ko", "zh", "en", "fr", "es", "pt", "de", "it", "id", "ms", "vi", "tr",
+        "af", "ca", "cs", "cy", "da", "eo", "et", "fi", "ga", "gl", "hr", "ht", "hu",
+        "is", "lt", "lv", "mt", "nl", "no", "pl", "ro", "sk", "sl", "sq", "sv", "sw",
+    )
+    val sources = mapOf("auto" to stringResource(MR.strings.translation_auto)) +
+        codes.filter { it in targets }.associateWith { targets.getValue(it) }
+    Choice(stringResource(MR.strings.translation_source), sources, options.source) {
+        update(options.copy(source = it))
+    }
+    Choice(stringResource(MR.strings.translation_target), targets, options.target) {
+        update(options.copy(target = it))
+    }
+    HorizontalDivider()
+    Choice(
+        stringResource(MR.strings.translation_mode),
+        mapOf(
+            TranslationMode.PAGE to stringResource(MR.strings.translation_page),
+            TranslationMode.READING to stringResource(MR.strings.translation_reading),
+            TranslationMode.CHAPTER to stringResource(MR.strings.translation_chapter),
+        ),
+        options.mode,
+    ) { update(options.copy(mode = it)) }
+    when (options.mode) {
+        TranslationMode.CHAPTER -> Note(stringResource(MR.strings.translation_chapter_note))
+        TranslationMode.READING -> Note(stringResource(MR.strings.translation_reading_note))
+        else -> Unit
+    }
+}
+
+@Composable
+private fun EngineOptions(
+    options: TranslationOptions,
+    compact: Boolean,
+    update: (TranslationOptions) -> Unit,
+    configure: @Composable (Provider) -> Unit,
+) {
+    val names = Provider.entries.associateWith { stringResource(it.engineLabel) }
+    val label = stringResource(MR.strings.translation_primary)
+    fun select(engine: Provider) {
+        update(options.copy(primary = engine, fallback = options.fallback?.takeUnless { it == engine }))
+    }
+    if (compact) {
+        Choice(label, names, options.primary, ::select)
+        Note(stringResource(options.primary.description))
+        configure(options.primary)
+    } else {
+        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        for (engine in Provider.entries) {
+            val selected = engine == options.primary
+            Row(
+                modifier = Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) { select(engine) }
+                    .padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Column {
+                    Text(names.getValue(engine), style = MaterialTheme.typography.titleSmall)
+                    Note(stringResource(engine.description))
+                }
+            }
+            if (selected) configure(engine)
+        }
+    }
+    HorizontalDivider()
+    val choices = mapOf<Provider?, String>(null to stringResource(MR.strings.none)) + names.filterKeys {
+        it != options.primary
+    }
+    Choice(stringResource(MR.strings.translation_fallback), choices, options.fallback) {
+        update(options.copy(fallback = it))
+    }
+    options.fallback?.let { configure(it) }
+}
+
+@Composable
+private fun ProviderFields(engine: Provider, server: TranslationServer, update: (TranslationServer) -> Unit) {
+    Text(
+        stringResource(MR.strings.translation_configure, stringResource(engine.engineLabel)),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    val token = remember { TextFieldState(server.token) }
+    if (engine.customUrl) {
+        val label = if (engine == Provider.LIBRE) MR.strings.translation_url else MR.strings.translation_endpoint
+        Field(stringResource(label), server.endpoint) {
+            token.edit { replace(0, length, "") }
+            update(server.copy(endpoint = it.trim(), token = ""))
+        }
+    }
+    if (engine.hasModel) {
+        Field(stringResource(MR.strings.translation_model), server.model) { update(server.copy(model = it.trim())) }
+    }
+    if (engine == Provider.AZURE) {
+        Field(stringResource(MR.strings.translation_region), server.region) { update(server.copy(region = it.trim())) }
+    }
+    LaunchedEffect(token, server) {
+        snapshotFlow { token.text.toString().trim() }.collect {
+            if (it !=
+                server.token
+            ) {
+                update(server.copy(token = it))
+            }
+        }
+    }
+    val keyLabel = if (engine.needsKey) MR.strings.translation_required_key else MR.strings.translation_key
+    OutlinedSecureTextField(
+        state = token,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(keyLabel)) },
+    )
+    Note(stringResource(MR.strings.translation_secure))
+}
+
+@Composable
+private fun Field(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -144,25 +369,33 @@ internal fun TranslationDialog(
 private fun <T> Choice(label: String, items: Map<T, String>, selected: T, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(label, style = MaterialTheme.typography.labelSmall)
-                Text(items.getValue(selected), style = MaterialTheme.typography.bodyMedium)
+        Surface(
+            onClick = { expanded = true },
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
+                    Text(items.getValue(selected), style = MaterialTheme.typography.titleSmall)
+                }
+                Icon(MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
             }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.heightIn(max = 320.dp),
+            modifier = Modifier.heightIn(max = 340.dp),
         ) {
             items.forEach { (value, name) ->
-                DropdownMenuItem(
-                    text = { Text(name) },
-                    onClick = {
-                        onSelect(value)
-                        expanded = false
-                    },
-                )
+                DropdownMenuItem(text = { Text(name) }, onClick = {
+                    onSelect(value)
+                    expanded = false
+                })
             }
         }
     }

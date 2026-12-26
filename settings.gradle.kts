@@ -19,6 +19,8 @@ dependencyResolutionManagement {
             library("mlkit-korean", "com.google.mlkit", "text-recognition-korean").versionRef("mlkit-ocr")
             library("mlkit-chinese", "com.google.mlkit", "text-recognition-chinese").versionRef("mlkit-ocr")
             library("mlkit-translate", "com.google.mlkit:translate:17.0.3")
+            library("mlkit-languageId", "com.google.mlkit:language-id:17.0.6")
+            library("liteRtLm", "com.google.ai.edge.litertlm:litertlm-android:0.21.0")
         }
         create("mihonx") {
             from(files("gradle/mihon.versions.toml"))

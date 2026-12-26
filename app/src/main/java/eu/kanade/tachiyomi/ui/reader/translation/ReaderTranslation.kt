@@ -11,19 +11,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.Closeable
 
-internal enum class TranslationMode { PAGE, READING, CHAPTER }
-
-internal data class TranslationOptions(
-    val source: String = "ja",
-    val target: String = "en",
-    val mode: TranslationMode = TranslationMode.READING,
-    val server: TranslationServer? = null,
-)
-
-internal data class TranslationServer(val endpoint: String, val model: String, val token: String)
-
 internal sealed interface PageTranslation {
-    data class Success(val text: String) : PageTranslation
+    data class Success(
+        val text: String,
+        val original: String = "",
+        val source: String = "",
+        val engine: Provider? = null,
+        val fallback: Boolean = false,
+    ) : PageTranslation
     data object LoadError : PageTranslation
     data object RecognitionError : PageTranslation
     data object TranslationError : PageTranslation
@@ -36,6 +31,7 @@ internal data class TranslationState(
     val total: Int,
     val failed: Int,
     val paused: Boolean,
+    val problem: TranslationProblem? = null,
 )
 
 internal interface PageTranslator : Closeable {
@@ -45,7 +41,7 @@ internal interface PageTranslator : Closeable {
 /** Confined to the reader's main scope. The cache belongs to one chapter and one language pair. */
 internal class ReaderTranslation(
     private val scope: CoroutineScope,
-    private val createTranslator: (TranslationOptions) -> PageTranslator = ::MangaTranslator,
+    private val createTranslator: (TranslationOptions) -> PageTranslator,
 ) {
     private val mutableState = MutableStateFlow<TranslationState?>(null)
     val state = mutableState.asStateFlow()
@@ -56,7 +52,8 @@ internal class ReaderTranslation(
     private var selected: ReaderPage? = null
     private val results = mutableMapOf<Int, PageTranslation>()
     private var worker: Job? = null
-    private var enginePaused = false
+    private var problem: TranslationProblem? = null
+    private val enginePaused get() = problem != null
 
     fun start(page: ReaderPage, settings: TranslationOptions) {
         stop()
@@ -81,7 +78,7 @@ internal class ReaderTranslation(
     }
 
     fun retry() {
-        enginePaused = false
+        problem = null
         results.entries.removeAll { it.value !is PageTranslation.Success }
         refresh()
     }
@@ -89,7 +86,7 @@ internal class ReaderTranslation(
     fun stop() {
         worker?.cancel()
         worker = null
-        enginePaused = false
+        problem = null
         selected = null
         results.clear()
         mutableState.value = null
@@ -103,6 +100,7 @@ internal class ReaderTranslation(
             total = if (options.mode == TranslationMode.CHAPTER) page.chapter.pages.orEmpty().size else 0,
             failed = results.values.count { it !is PageTranslation.Success } + if (enginePaused) 1 else 0,
             paused = enginePaused,
+            problem = problem,
         )
     }
 
@@ -129,10 +127,10 @@ internal class ReaderTranslation(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 // A missing model or rejected credentials will also fail on every subsequent page.
-                enginePaused = true
+                problem = (e as? EngineFailure)?.reason ?: TranslationProblem.ENGINE
                 selected?.let(::publish)
             }
         }

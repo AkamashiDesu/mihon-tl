@@ -248,6 +248,8 @@ dependencies {
     implementation(libs.mlkit.korean)
     implementation(libs.mlkit.chinese)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.languageId)
+    implementation(libs.liteRtLm)
 
     implementation(libs.kotlinx.datetime)
 

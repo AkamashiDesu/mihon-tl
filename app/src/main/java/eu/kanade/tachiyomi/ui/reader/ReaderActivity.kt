@@ -341,7 +341,6 @@ class ReaderActivity : BaseActivity() {
             when (val dialog = state.dialog) {
                 is ReaderViewModel.Dialog.Translate -> {
                     TranslationDialog(
-                        initial = viewModel.translation.options,
                         onStart = {
                             viewModel.translation.start(dialog.page, it)
                             onDismissRequest()

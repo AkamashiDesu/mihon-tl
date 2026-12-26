@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.reader.translation.PageTranslation
+import eu.kanade.tachiyomi.ui.reader.translation.TranslationProblem
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -33,6 +35,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
 
 @Composable
 internal fun TranslationPanel(
@@ -42,6 +45,15 @@ internal fun TranslationPanel(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(true) }
+    val success = state.result as? PageTranslation.Success
+    val failure = when (state.problem) {
+        TranslationProblem.KEY -> MR.strings.translation_error_key
+        TranslationProblem.LIMIT -> MR.strings.translation_error_limit
+        TranslationProblem.NETWORK -> MR.strings.translation_error_network
+        TranslationProblem.MODEL -> MR.strings.translation_error_model
+        TranslationProblem.LANGUAGE -> MR.strings.translation_error_language
+        else -> MR.strings.translation_engine_error
+    }
     Surface(
         modifier = modifier.padding(8.dp).widthIn(max = 560.dp),
         shape = MaterialTheme.shapes.large,
@@ -59,6 +71,14 @@ internal fun TranslationPanel(
                         stringResource(MR.strings.translation_heading, state.page),
                         style = MaterialTheme.typography.titleSmall,
                     )
+                    if (success?.engine != null) {
+                        val label = stringResource(success.engine.engineLabel)
+                        if (success.fallback) {
+                            Note(stringResource(MR.strings.translation_fallback_used, label))
+                        } else {
+                            Note(label)
+                        }
+                    }
                     if (state.total > 0) {
                         Text(
                             stringResource(MR.strings.translation_progress, state.completed, state.total),
@@ -95,13 +115,13 @@ internal fun TranslationPanel(
                 key(state.page) {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 180.dp)
+                            .heightIn(max = 248.dp)
                             .verticalScroll(rememberScrollState())
                             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 4.dp),
                     ) {
                         if (state.paused && state.result != PageTranslation.TranslationError) {
                             Text(
-                                stringResource(MR.strings.translation_engine_error),
+                                stringResource(failure),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.labelMedium,
                             )
@@ -112,19 +132,34 @@ internal fun TranslationPanel(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
-                        Text(
-                            when (val result = state.result) {
-                                null -> stringResource(MR.strings.translation_working)
-                                PageTranslation.LoadError -> stringResource(MR.strings.translation_load_error)
-                                PageTranslation.RecognitionError ->
-                                    stringResource(MR.strings.translation_recognition_error)
-                                PageTranslation.TranslationError -> stringResource(MR.strings.translation_engine_error)
-                                is PageTranslation.Success -> result.text.ifEmpty {
-                                    stringResource(MR.strings.translation_empty)
+                        var original by remember { mutableStateOf(false) }
+                        if (success != null && success.original.isNotEmpty()) {
+                            if (success.engine != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Note(Locale.forLanguageTag(success.source).displayLanguage)
+                                    val toggle = if (original) {
+                                        MR.strings.translation_result
+                                    } else {
+                                        MR.strings.translation_original
+                                    }
+                                    TextButton(onClick = { original = !original }) { Text(stringResource(toggle)) }
                                 }
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                            } else {
+                                Note(stringResource(MR.strings.translation_detected_target))
+                            }
+                        }
+                        val text = when (val result = state.result) {
+                            null -> stringResource(MR.strings.translation_working)
+                            PageTranslation.LoadError -> stringResource(MR.strings.translation_load_error)
+                            PageTranslation.RecognitionError -> stringResource(MR.strings.translation_recognition_error)
+                            PageTranslation.TranslationError -> stringResource(failure)
+                            is PageTranslation.Success -> if (original) {
+                                result.original
+                            } else {
+                                result.text.ifEmpty { stringResource(MR.strings.translation_empty) }
+                            }
+                        }
+                        SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
                     }
                 }
             }
