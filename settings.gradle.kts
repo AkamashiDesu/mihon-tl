@@ -10,6 +10,16 @@ pluginManagement {
 
 dependencyResolutionManagement {
     versionCatalogs {
+        create("libs") {
+            library("kotlinx-coroutines-playServices", "org.jetbrains.kotlinx", "kotlinx-coroutines-play-services")
+                .versionRef("kotlinx-coroutines")
+            version("mlkit-ocr", "16.0.1")
+            library("mlkit-latin", "com.google.mlkit", "text-recognition").versionRef("mlkit-ocr")
+            library("mlkit-japanese", "com.google.mlkit", "text-recognition-japanese").versionRef("mlkit-ocr")
+            library("mlkit-korean", "com.google.mlkit", "text-recognition-korean").versionRef("mlkit-ocr")
+            library("mlkit-chinese", "com.google.mlkit", "text-recognition-chinese").versionRef("mlkit-ocr")
+            library("mlkit-translate", "com.google.mlkit:translate:17.0.3")
+        }
         create("mihonx") {
             from(files("gradle/mihon.versions.toml"))
         }

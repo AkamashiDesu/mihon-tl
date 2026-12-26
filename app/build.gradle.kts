@@ -240,6 +240,14 @@ dependencies {
     implementation(libs.kotlin.reflect)
 
     implementation(libs.bundles.kotlinx.coroutines)
+    implementation(libs.kotlinx.coroutines.playServices)
+
+    // Bundle OCR so downloaded chapters can be read without a network connection.
+    implementation(libs.mlkit.latin)
+    implementation(libs.mlkit.japanese)
+    implementation(libs.mlkit.korean)
+    implementation(libs.mlkit.chinese)
+    implementation(libs.mlkit.translate)
 
     implementation(libs.kotlinx.datetime)
 

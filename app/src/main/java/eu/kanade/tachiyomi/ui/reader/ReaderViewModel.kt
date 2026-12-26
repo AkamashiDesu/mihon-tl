@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
@@ -143,6 +144,7 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
+    internal val translation = ReaderTranslation(viewModelScope)
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.
@@ -546,6 +548,7 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
+        translation.select(page)
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed
@@ -933,6 +936,12 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.PageActions(page)) }
     }
 
+    fun openTranslationDialog() {
+        val chapter = activeChapter ?: getCurrentChapter() ?: return
+        val page = chapter.pages?.getOrNull(chapter.requestedPage) ?: return
+        mutableState.update { it.copy(dialog = Dialog.Translate(page)) }
+    }
+
     fun openSettingsDialog() {
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
@@ -1113,6 +1122,7 @@ class ReaderViewModel(
     }
 
     sealed interface Dialog {
+        data class Translate(val page: ReaderPage) : Dialog
         data object Settings : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog

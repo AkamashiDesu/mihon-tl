@@ -79,6 +79,8 @@ import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
+import eu.kanade.presentation.reader.TranslationDialog
+import eu.kanade.presentation.reader.TranslationPanel
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
@@ -292,7 +294,15 @@ class ReaderActivity : BaseActivity() {
                     colorBlendMode = colorOverlayBlendMode,
                 )
 
-                if (!state.menuVisible && showPageNumber) {
+                val translation by viewModel.translation.state.collectAsState()
+                if (!state.menuVisible && translation != null) {
+                    TranslationPanel(
+                        state = checkNotNull(translation),
+                        onRetry = viewModel.translation::retry,
+                        onStop = viewModel.translation::stop,
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                    )
+                } else if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
                         currentPage = state.currentPage,
                         totalPages = state.totalPages,
@@ -329,6 +339,17 @@ class ReaderActivity : BaseActivity() {
 
             val onDismissRequest = viewModel::closeDialog
             when (val dialog = state.dialog) {
+                is ReaderViewModel.Dialog.Translate -> {
+                    TranslationDialog(
+                        initial = viewModel.translation.options,
+                        onStart = {
+                            viewModel.translation.start(dialog.page, it)
+                            onDismissRequest()
+                            setMenuVisibility(false)
+                        },
+                        onDismiss = onDismissRequest,
+                    )
+                }
                 is ReaderViewModel.Dialog.Settings -> {
                     ReaderSettingsDialog(
                         onDismissRequest = onDismissRequest,
@@ -698,6 +719,7 @@ class ReaderActivity : BaseActivity() {
             onClickTopAppBar = ::openMangaScreen,
             bookmarked = state.bookmarked,
             onToggleBookmarked = viewModel::toggleChapterBookmark,
+            onTranslate = viewModel::openTranslationDialog,
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
