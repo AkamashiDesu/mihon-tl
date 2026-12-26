@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
-import androidx.annotation.RequiresApi
+import androidx.core.graphics.scale
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -30,21 +31,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.InputStream
 
-internal enum class TranslationProblem { KEY, LIMIT, NETWORK, MODEL, ENGINE, LANGUAGE }
+internal enum class TranslationProblem { KEY, LIMIT, NETWORK, MODEL, ENGINE, LANGUAGE, OCR_MODEL, OCR_SERVICE }
 
 internal class EngineFailure(val reason: TranslationProblem) : Exception()
 
 internal suspend fun translateWithFallback(
     options: TranslationOptions,
-    translate: suspend (Provider) -> String,
-): Pair<Provider, String> {
+    translate: suspend (Provider) -> List<DialogueBlock>,
+): Pair<Provider, List<DialogueBlock>> {
     val engines = listOfNotNull(options.primary, options.fallback).distinct()
     for (engine in engines) {
         currentCoroutineContext().ensureActive()
         try {
-            val output = translate(engine).trim()
-            check(output.isNotEmpty())
-            return engine to output
+            val translated = translate(engine)
+            check(translated.isNotEmpty() && translated.all { it.text.isNotBlank() })
+            return engine to translated
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -65,9 +66,10 @@ internal suspend fun translateWithFallback(
 
 internal class MangaTranslator(
     private val options: TranslationOptions,
-    private val models: LocalModels,
+    private val settings: TranslationSettings,
     sourceHint: String?,
 ) : PageTranslator {
+    private val tess = TesseractOcr(settings.ocrDirectory)
     private val sourceLanguage = sourceHint?.let(TranslateLanguage::fromLanguageTag)
     private val recognizers = mutableMapOf<String, com.google.mlkit.vision.text.TextRecognizer>()
 
@@ -95,35 +97,53 @@ internal class MangaTranslator(
         } ?: return@withContext PageTranslation.LoadError
 
         val auto = options.source == "auto"
-        val hint = page.chapter.chapter.language?.let(TranslateLanguage::fromLanguageTag) ?: sourceLanguage
+        val hint = options.layout.language ?: page.chapter.chapter.language?.let(TranslateLanguage::fromLanguageTag)
+            ?: sourceLanguage
         val language = if (auto) hint ?: "ja" else options.source
-        val blocks = try {
+        val pageText = try {
             readPage(stream, language, auto && hint == null)
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: EngineFailure) {
             throw e
         } catch (_: Exception) {
             return@withContext PageTranslation.RecognitionError
         }
-        if (blocks.isEmpty()) return@withContext PageTranslation.Success("")
-        val recognized = blocks.joinToString("\n") { it.text }
+        if (pageText.regions.isEmpty()) return@withContext PageTranslation.Success("")
+        val recognized = pageText.regions.joinToString("\n") { it.text }
         val source = if (auto) detect(recognized, hint) else language
-        val dialogue = readingOrder(blocks, source)
-        val original = dialogue.joinToString("\n\n")
+        val dialogue = readingOrder(pageText.regions, source, options.layout)
+        val original = dialogue.joinToString("\n\n") { it.text }
         if (source == options.target) {
             return@withContext PageTranslation.Success(original, original, source)
         }
-        val (engine, result) = translateWithFallback(options) {
-            when (it) {
-                Provider.ML_KIT -> translateOffline(dialogue, source)
-                Provider.LOCAL -> {
-                    val model = LocalModel.valueOf(options.localModel)
-                    val prompt = instructions(source, options.target, options.prompt)
-                    models.translate(model, dialogueChunks(dialogue, 900).map { text -> "$prompt\n\n$text" })
+
+        // Providers may combine paragraphs or add line breaks. Never infer region boundaries from their output.
+        val (engine, regions) = translateWithFallback(options) { provider ->
+            if (provider == Provider.ML_KIT) {
+                translateOffline(dialogue, source)
+            } else {
+                translateRegions(dialogue) { text ->
+                    if (provider == Provider.LOCAL) {
+                        val model = LocalModel.valueOf(options.localModel)
+                        val prompt = instructions(source, options.target, options.prompt)
+                        val prompts = dialogueChunks(listOf(text), 900).map { "$prompt\n\n$it" }
+                        settings.models.translate(model, prompts)
+                    } else {
+                        val server = options.config(provider)
+                        server.translate(listOf(text), source, options.target, provider, options.prompt)
+                    }
                 }
-                else -> options.config(it).translate(dialogue, source, options.target, it, options.prompt)
             }
         }
-        PageTranslation.Success(result, original, source, engine, engine != options.primary)
+        PageTranslation.Success(
+            regions.joinToString("\n\n") { it.text },
+            original,
+            source,
+            engine,
+            engine != options.primary,
+            pageText.copy(regions = regions),
+        )
     }
 
     private suspend fun detect(text: String, hint: String?): String {
@@ -134,79 +154,135 @@ internal class MangaTranslator(
         return TranslateLanguage.fromLanguageTag(identified) ?: hint ?: throw EngineFailure(TranslationProblem.LANGUAGE)
     }
 
-    private suspend fun readPage(stream: () -> InputStream, language: String, auto: Boolean): List<DialogueBlock> {
+    private suspend fun readPage(stream: () -> InputStream, language: String, auto: Boolean): PageOverlay {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         stream().use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (Build.VERSION.SDK_INT >= 31 && bounds.outHeight > 4096 && bounds.outHeight > bounds.outWidth * 2) {
-            return readStrip(stream, language, auto)
-        }
-        val decode = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
-        val bitmap = checkNotNull(stream().use { BitmapFactory.decodeStream(it, null, decode) })
-        return recognize(bitmap, language, auto, 0)
-    }
-
-    // Overlap tiles so letters at a seam are visible. Only the tile containing the center keeps each bubble.
-    @RequiresApi(31)
-    private suspend fun readStrip(stream: () -> InputStream, language: String, auto: Boolean): List<DialogueBlock> {
-        val decoder = stream().use { checkNotNull(BitmapRegionDecoder.newInstance(it)) }
-        try {
-            val sample = sampleSize(decoder.width, 2560)
-            val decode = BitmapFactory.Options().apply { inSampleSize = sample }
-            val results = mutableListOf<DialogueBlock>()
-            for (start in 0 until decoder.height step 2048) {
-                currentCoroutineContext().ensureActive()
-                val top = maxOf(0, start - 256)
-                val area = Rect(0, top, decoder.width, minOf(start + 2304, decoder.height))
-                val bitmap = checkNotNull(decoder.decodeRegion(area, decode))
-                recognize(bitmap, language, auto, top / sample).filterTo(results) {
-                    (it.top + it.bottom) / 2 * sample in start until start + 2048
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        val sample = sampleSize(width, height)
+        if ((height > 4096 && height > width * 2) || (options.highDetail && sample > 1)) {
+            val decoder = stream().use {
+                @Suppress("DEPRECATION")
+                if (Build.VERSION.SDK_INT >= 31) {
+                    BitmapRegionDecoder.newInstance(it)
+                } else {
+                    BitmapRegionDecoder.newInstance(it, false)
                 }
             }
-            return results
+            if (decoder != null) {
+                try {
+                    val results = mutableListOf<DialogueBlock>()
+                    for ((tile, core) in tiles(width, height)) {
+                        currentCoroutineContext().ensureActive()
+                        val area = Rect(tile.left, tile.top, tile.right, tile.bottom)
+                        val bitmap = checkNotNull(decoder.decodeRegion(area, null))
+                        recognize(bitmap, language, auto, tile).filterTo(results) { block ->
+                            val box = block.box
+                            box.left + box.width / 2 in core.left until core.right &&
+                                box.centerY in core.top until core.bottom
+                        }
+                    }
+                    return PageOverlay(width, height, results)
+                } finally {
+                    decoder.recycle()
+                }
+            }
+        }
+        val decode = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = checkNotNull(stream().use { BitmapFactory.decodeStream(it, null, decode) })
+        return PageOverlay(width, height, recognize(bitmap, language, auto, TextBox(0, 0, width, height)))
+    }
+
+    private suspend fun recognize(
+        decoded: Bitmap,
+        language: String,
+        auto: Boolean,
+        tile: TextBox,
+    ): List<DialogueBlock> {
+        val bitmap = if (options.highDetail && decoded.width * decoded.height <= 1_250_000) {
+            decoded.scale(decoded.width * 2, decoded.height * 2).also { decoded.recycle() }
+        } else {
+            decoded
+        }
+        try {
+            val lines = if (options.ocr == OcrEngine.CLOUD_VISION) {
+                cloudVision(bitmap, language.takeUnless { auto }, options.visionKey)
+            } else {
+                readLines(bitmap, language, auto)
+            }
+            val valid = lines.mapNotNull { line ->
+                line.box.clipped(bitmap.width, bitmap.height)?.let { line.copy(box = it) }
+            }
+            val script = if (auto && valid.none { block -> block.text.any { it in '\u3041'..'\u9fff' } }) {
+                "en"
+            } else {
+                language
+            }
+            val grouped = groupLines(valid, options.layout, script)
+            val blocks = if (options.ocr == OcrEngine.TESSERACT) {
+                val model = options.tesseractModel
+                    ?: throw EngineFailure(TranslationProblem.OCR_MODEL)
+                val readings = tess.read(bitmap, grouped, model)
+                if (grouped.isEmpty()) groupLines(readings, options.layout, language) else readings
+            } else {
+                grouped
+            }
+            val areas = blocks.map { bitmap.letteringArea(it) }
+            return areas.mapIndexedNotNull { index, region ->
+                val overlaps = areas.indices.any { it != index && region.box.intersects(areas[it].box) }
+                val box = if (overlaps) blocks[index].box else region.box
+                val mapped = box.toPage(tile, bitmap.width, bitmap.height)
+                region.copy(box = mapped).takeIf { mapped.width > 0 && mapped.height > 0 }
+            }
         } finally {
-            decoder.recycle()
+            bitmap.recycle()
         }
     }
 
-    private suspend fun recognize(bitmap: Bitmap, language: String, auto: Boolean, offset: Int): List<DialogueBlock> {
+    private suspend fun readLines(bitmap: Bitmap, language: String, auto: Boolean): List<DialogueBlock> {
         val image = InputImage.fromBitmap(bitmap, 0)
         suspend fun read(code: String): List<DialogueBlock> {
-            val result = recognizer(code).process(image).await()
-            return result.textBlocks.mapNotNull { block ->
-                val box = block.boundingBox ?: return@mapNotNull null
-                val text = block.text.trim()
-                if (text.none(Char::isLetterOrDigit)) return@mapNotNull null
-                DialogueBlock(text, box.left, box.top + offset, box.bottom + offset)
+            currentCoroutineContext().ensureActive()
+            // ML Kit does not cancel its native task when await is cancelled. Keep the bitmap alive until it finishes.
+            val result = withContext(NonCancellable) { recognizer(code).process(image).await() }
+            currentCoroutineContext().ensureActive()
+            return result.textBlocks.flatMap { block ->
+                block.lines.mapNotNull { line ->
+                    val box = line.boundingBox ?: return@mapNotNull null
+                    DialogueBlock(line.text, TextBox(box.left, box.top, box.right, box.bottom))
+                }
             }
         }
         val first = read(language)
-        val result = if (auto && first.none { scriptLanguage(it.text) == "ja" }) {
-            val alternative = read("ko")
-            if (alternative.sumOf { it.text.count(::isHangul) } >= 2 || first.isEmpty()) alternative else first
-        } else {
-            first
-        }
-        bitmap.recycle()
-        return result
+        if (!auto || first.any { scriptLanguage(it.text) == "ja" }) return first
+        val alternative = read("ko")
+        return if (alternative.sumOf { it.text.count(::isHangul) } >= 2 || first.isEmpty()) alternative else first
     }
 
-    private suspend fun translateOffline(dialogue: List<String>, source: String): String {
+    private suspend fun translateOffline(dialogue: List<DialogueBlock>, source: String): List<DialogueBlock> {
         val config = TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(options.target).build()
         return Translation.getClient(config).use { translator ->
             translator.downloadModelIfNeeded().await()
-            dialogueChunks(dialogue, 1800).map { chunk ->
-                currentCoroutineContext().ensureActive()
-                translator.translate(chunk).await()
-            }.joinToString("\n\n")
+            translateRegions(dialogue) { text ->
+                dialogueChunks(listOf(text), 1800).map { translator.translate(it).await() }.joinToString(" ")
+            }
         }
     }
 
     override fun close() {
+        tess.close()
         recognizers.values.forEach { it.close() }
     }
 }
 
-internal data class DialogueBlock(val text: String, val left: Int, val top: Int, val bottom: Int)
+internal suspend fun translateRegions(
+    dialogue: List<DialogueBlock>,
+    translate: suspend (String) -> String,
+): List<DialogueBlock> = dialogue.map { region ->
+    currentCoroutineContext().ensureActive()
+    val text = translate(region.text).trim()
+    region.copy(text = text)
+}
 
 private fun isHangul(c: Char) = c in '\uac00'..'\ud7a3'
 
@@ -214,22 +290,6 @@ internal fun scriptLanguage(text: String): String? = when {
     text.any(::isHangul) -> "ko"
     text.any { it in '\u3041'..'\u30ff' } -> "ja"
     else -> null
-}
-
-internal fun readingOrder(blocks: List<DialogueBlock>, language: String): List<String> {
-    val pending = blocks.sortedBy { it.top }.toMutableList()
-    val result = mutableListOf<String>()
-    val join = if (language == "ja" || language == "zh") "" else " "
-    while (pending.isNotEmpty()) {
-        val first = pending.first()
-        val mid = maxOf(first.top, (first.top + first.bottom) / 2)
-        val row = pending.takeWhile { it.top <= mid }
-        pending.subList(0, row.size).clear()
-        row.sortedBy { if (language == "ja") -it.left else it.left }.mapTo(result) {
-            it.text.lines().joinToString(join) { line -> line.trim() }
-        }
-    }
-    return result
 }
 
 internal fun sampleSize(width: Int, height: Int): Int {

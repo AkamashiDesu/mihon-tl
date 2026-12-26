@@ -24,7 +24,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 // Keep extension cookies, logging interceptors and caches out of requests containing reader text.
-private val client by lazy {
+internal val translationClient by lazy {
     OkHttpClient.Builder()
         .followRedirects(false)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -98,7 +98,7 @@ internal suspend fun TranslationServer.translate(
     }
     return dialogueChunks(blocks, limit).map { text ->
         val request = requestFor(engine, source, target, text, prompt)
-        client.newCall(request).awaitSuccess().use { response ->
+        translationClient.newCall(request).awaitSuccess().use { response ->
             readTranslation(engine, response.body.string())
         }
     }.joinToString("\n\n")

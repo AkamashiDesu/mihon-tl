@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.mlkit.nl.translate.TranslateLanguage
+import eu.kanade.tachiyomi.ui.reader.translation.ComicLayout
+import eu.kanade.tachiyomi.ui.reader.translation.OcrEngine
 import eu.kanade.tachiyomi.ui.reader.translation.Provider
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
@@ -119,6 +122,10 @@ internal fun TranslationEditor(
     val missing = engines.firstOrNull { !draft.configured(it) }
     val error = when {
         draft.source == draft.target -> stringResource(MR.strings.translation_same)
+        draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
+            stringResource(MR.strings.translation_required, stringResource(MR.strings.translation_vision))
+        draft.ocr == OcrEngine.TESSERACT && draft.tesseractModel == null ->
+            stringResource(MR.strings.translation_tess_language)
         usesLocal && (selected == null || !models.compatible(selected)) ->
             stringResource(MR.strings.translation_model_required)
         missing != null -> stringResource(MR.strings.translation_required, stringResource(missing.engineLabel))
@@ -139,6 +146,10 @@ internal fun TranslationEditor(
         ) {
             SelectionCard {
                 LanguageOptions(draft) { draft = it }
+                Note(stringResource(MR.strings.translation_overlay_note))
+            }
+            SelectionCard {
+                RecognitionOptions(draft) { draft = it }
             }
             SelectionCard {
                 EngineOptions(draft, compact = onStart != null, update = { draft = it }) { engine ->
@@ -230,6 +241,55 @@ internal fun SelectionCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun RecognitionOptions(options: TranslationOptions, update: (TranslationOptions) -> Unit) {
+    Choice(
+        stringResource(MR.strings.translation_layout),
+        mapOf(
+            ComicLayout.AUTO to stringResource(MR.strings.translation_auto),
+            ComicLayout.VERTICAL to stringResource(MR.strings.translation_vertical),
+            ComicLayout.MANHUA to stringResource(MR.strings.translation_manhua),
+            ComicLayout.MANHWA to stringResource(MR.strings.translation_manhwa),
+            ComicLayout.HORIZONTAL to stringResource(MR.strings.translation_horizontal),
+        ),
+        options.layout,
+    ) { update(options.copy(layout = it)) }
+    Choice(
+        stringResource(MR.strings.translation_ocr),
+        mapOf(
+            OcrEngine.ML_KIT to stringResource(MR.strings.translation_mlkit),
+            OcrEngine.TESSERACT to stringResource(MR.strings.translation_tess),
+            OcrEngine.CLOUD_VISION to stringResource(MR.strings.translation_vision),
+        ),
+        options.ocr,
+    ) { update(options.copy(ocr = it)) }
+    when (options.ocr) {
+        OcrEngine.CLOUD_VISION -> {
+            Note(stringResource(MR.strings.translation_vision_note))
+            val key = remember { TextFieldState(options.visionKey) }
+            LaunchedEffect(key, options) {
+                snapshotFlow { key.text.toString().trim() }.collect {
+                    if (it != options.visionKey) update(options.copy(visionKey = it))
+                }
+            }
+            OutlinedSecureTextField(
+                state = key,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(MR.strings.translation_required_key)) },
+            )
+        }
+        OcrEngine.TESSERACT -> Note(stringResource(MR.strings.translation_tess_note))
+        OcrEngine.ML_KIT -> Note(stringResource(MR.strings.translation_ocr_note))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(stringResource(MR.strings.translation_detail))
+            Note(stringResource(MR.strings.translation_detail_note))
+        }
+        Switch(checked = options.highDetail, onCheckedChange = { update(options.copy(highDetail = it)) })
+    }
 }
 
 @Composable

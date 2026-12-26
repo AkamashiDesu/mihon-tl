@@ -243,6 +243,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.playServices)
 
     // Bundle OCR so downloaded chapters can be read without a network connection.
+    implementation(libs.tesseract)
     implementation(libs.mlkit.latin)
     implementation(libs.mlkit.japanese)
     implementation(libs.mlkit.korean)
@@ -335,6 +336,9 @@ dependencies {
     implementation(libs.apollo.adapters)
 
     // Tests
+    androidTestImplementation(libs.instrumentationRunner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 

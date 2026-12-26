@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
+import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -8,6 +9,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.Closeable
 
@@ -18,6 +21,7 @@ internal sealed interface PageTranslation {
         val source: String = "",
         val engine: Provider? = null,
         val fallback: Boolean = false,
+        val overlay: PageOverlay? = null,
     ) : PageTranslation
     data object LoadError : PageTranslation
     data object RecognitionError : PageTranslation
@@ -32,6 +36,7 @@ internal data class TranslationState(
     val failed: Int,
     val paused: Boolean,
     val problem: TranslationProblem? = null,
+    val showOriginal: Boolean = false,
 )
 
 internal interface PageTranslator : Closeable {
@@ -55,6 +60,16 @@ internal class ReaderTranslation(
     private var problem: TranslationProblem? = null
     private val enginePaused get() = problem != null
 
+    fun overlays(page: ReaderPage) = state.map { current ->
+        if (current == null || current.showOriginal || selected?.chapter !== page.chapter) return@map null
+        (results[page.index] as? PageTranslation.Success)?.overlay
+    }.distinctUntilChanged()
+
+    fun toggleOriginal() {
+        val current = state.value ?: return
+        mutableState.value = current.copy(showOriginal = !current.showOriginal)
+    }
+
     fun start(page: ReaderPage, settings: TranslationOptions) {
         stop()
         options = settings
@@ -64,7 +79,7 @@ internal class ReaderTranslation(
 
     fun select(page: ReaderPage) {
         val previous = selected ?: return
-        if (previous === page) return
+        if (previous === page || (previous.chapter === page.chapter && previous.index == page.index)) return
         if (page.chapter !== previous.chapter || options.mode == TranslationMode.PAGE) {
             if (options.mode == TranslationMode.READING) {
                 start(page, options)
@@ -101,12 +116,13 @@ internal class ReaderTranslation(
             failed = results.values.count { it !is PageTranslation.Success } + if (enginePaused) 1 else 0,
             paused = enginePaused,
             problem = problem,
+            showOriginal = state.value?.showOriginal == true,
         )
     }
 
     private fun nextPage(): ReaderPage? {
         val page = selected ?: return null
-        if (page.index !in results) return page
+        if (page.index !in results) return if (page is InsertPage) page.parent else page
         if (options.mode != TranslationMode.CHAPTER) return null
         return page.chapter.pages?.firstOrNull { it.index !in results }
     }

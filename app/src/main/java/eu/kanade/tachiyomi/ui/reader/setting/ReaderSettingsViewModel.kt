@@ -299,8 +299,8 @@ class ReaderSettingsViewModel(
     /**
      * Called when a viewer is made for [readingMode].
      */
-    fun setViewerReadingMode(readingMode: ReadingMode) {
-        viewerMode.value = ViewerMode(readingMode, isWebGpu.get())
+    fun setViewerReadingMode(readingMode: ReadingMode, webGpu: Boolean) {
+        viewerMode.value = ViewerMode(readingMode, webGpu)
     }
 
     fun setReadingMode(readingMode: ReadingMode) = readerViewModel.setMangaReadingMode(readingMode)

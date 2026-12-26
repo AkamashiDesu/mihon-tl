@@ -29,6 +29,16 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal enum class TranslationMode { PAGE, READING, CHAPTER }
 
+internal enum class OcrEngine { ML_KIT, TESSERACT, CLOUD_VISION }
+
+internal enum class ComicLayout(val language: String?) {
+    AUTO(null),
+    VERTICAL("ja"),
+    MANHUA("zh"),
+    MANHWA("ko"),
+    HORIZONTAL("en"),
+}
+
 internal enum class Provider {
     ML_KIT,
     LOCAL,
@@ -66,7 +76,15 @@ internal data class TranslationOptions(
     val localModel: String = "",
     val servers: Map<Provider, TranslationServer> = emptyMap(),
     val prompt: String = "",
+    val ocr: OcrEngine = OcrEngine.ML_KIT,
+    val layout: ComicLayout = ComicLayout.AUTO,
+    val highDetail: Boolean = false,
+    val visionKey: String = "",
 ) {
+    val ocrLanguage get() = source.takeUnless { it == "auto" } ?: layout.language
+    val tesseractModel get() = tessLanguage(ocrLanguage.orEmpty(), layout == ComicLayout.VERTICAL)
+    val hasVisionKey get() = visionKey.isNotBlank() && visionKey.all { it.code in 33..126 }
+
     fun config(engine: Provider): TranslationServer = servers[engine] ?: when (engine) {
         Provider.OPEN_AI -> TranslationServer(endpoint = "http://127.0.0.1:8080/v1/chat/completions")
         Provider.GEMINI -> TranslationServer(model = "gemini-2.5-flash")
@@ -94,6 +112,7 @@ class TranslationSettings(context: Context, @AppCoroutineScope scope: CoroutineS
     private val mutableOptions = MutableStateFlow<TranslationOptions?>(null)
     private val lock = Mutex()
     internal val options = mutableOptions.asStateFlow()
+    internal val ocrDirectory = File(context.noBackupFilesDir, "reader-ocr")
     internal val models by lazy { LocalModels(context, scope) }
 
     init {

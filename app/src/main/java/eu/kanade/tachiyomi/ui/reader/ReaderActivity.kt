@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
@@ -102,6 +104,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.PageTranslation
 import eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerEasing
@@ -295,12 +298,41 @@ class ReaderActivity : BaseActivity() {
                 )
 
                 val translation by viewModel.translation.state.collectAsState()
-                if (!state.menuVisible && translation != null) {
+                val result = translation?.result
+                LaunchedEffect(translation?.page, result) {
+                    if (result is PageTranslation.Success && result.overlay == null) {
+                        toast(
+                            if (result.original.isBlank()) {
+                                MR.strings.translation_empty
+                            } else {
+                                MR.strings.translation_detected_target
+                            },
+                        )
+                    }
+                }
+                val failed = result != null && result !is PageTranslation.Success
+                if (translation != null && (state.menuVisible || failed)) {
                     TranslationPanel(
                         state = checkNotNull(translation),
                         onRetry = viewModel.translation::retry,
+                        onToggleOriginal = {
+                            viewModel.translation.toggleOriginal()
+                            hideMenu()
+                        },
                         onStop = viewModel.translation::stop,
-                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                        modifier = if (state.menuVisible) {
+                            Modifier.align(Alignment.Center)
+                        } else {
+                            Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                        },
+                    )
+                } else if (!state.menuVisible && translation != null && result == null) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(12.dp)
+                            .size(24.dp),
                     )
                 } else if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
@@ -436,6 +468,21 @@ class ReaderActivity : BaseActivity() {
             .distinctUntilChanged()
             .filterNotNull()
             .onEach(::setChapters)
+            .launchIn(lifecycleScope)
+
+        // WebGPU has its own surface. Use the view renderer and uncropped source coordinates while translating.
+        viewModel.translation.state
+            .map { it != null }
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach {
+                if (settingsViewModel.isWebGpu.get() || settingsViewModel.paged.value.page.cropBorders) {
+                    viewModel.state.value.viewerChapters?.let { chapters ->
+                        updateViewer()
+                        setChapters(chapters)
+                    }
+                }
+            }
             .launchIn(lifecycleScope)
 
         viewModel.eventFlow
@@ -794,8 +841,9 @@ class ReaderActivity : BaseActivity() {
     private fun updateViewer() {
         val prevViewer = viewer
         val readingMode = viewModel.getMangaReadingMode()
-        settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
-        val newViewer = ReadingMode.toViewer(readingMode, this)
+        val webGpu = settingsViewModel.isWebGpu.get() && viewModel.translation.state.value == null
+        settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode), webGpu)
+        val newViewer = ReadingMode.toViewer(readingMode, this, webGpu)
 
         setOrientation(viewModel.getMangaOrientation())
 

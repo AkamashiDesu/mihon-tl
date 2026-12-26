@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PointF
@@ -20,6 +21,7 @@ import androidx.annotation.AttrRes
 import androidx.annotation.CallSuper
 import androidx.annotation.StyleRes
 import androidx.appcompat.widget.AppCompatImageView
+import androidx.core.graphics.withSave
 import androidx.core.os.postDelayed
 import androidx.core.view.isVisible
 import coil3.asDrawable
@@ -62,6 +64,30 @@ open class ReaderPageImageView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttrs, defStyleRes) {
 
     private var pageView: View? = null
+
+    internal var translationOverlay: TranslationOverlay? = null
+        set(value) {
+            field = value
+            pageView?.invalidate()
+            invalidate()
+        }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val overlay = translationOverlay ?: return
+        val view = pageView?.takeIf { it.isVisible } ?: return
+        canvas.withSave {
+            translate(view.left.toFloat(), view.top.toFloat())
+            when (view) {
+                is WebtoonStripImageView -> overlay.draw(this, view.width.toFloat(), view.height.toFloat())
+                is ImageView -> {
+                    val drawable = view.drawable ?: return@withSave
+                    concat(view.imageMatrix)
+                    overlay.draw(this, drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat())
+                }
+            }
+        }
+    }
 
     /**
      * The reader's grayscale and inverted colours for the page image alone, so the transition and error views
@@ -222,6 +248,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     fun recycle() {
+        translationOverlay = null
         stripRequest?.dispose()
         stripRequest = null
         pageView?.let {
@@ -292,7 +319,18 @@ open class ReaderPageImageView @JvmOverloads constructor(
         if (pageView is SubsamplingScaleImageView) return
         removeView(pageView)
 
-        pageView = SubsamplingScaleImageView(context).apply {
+        pageView = object : SubsamplingScaleImageView(context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val overlay = translationOverlay ?: return
+                if (!isReady) return
+                val origin = sourceToViewCoord(0f, 0f) ?: return
+                canvas.withSave {
+                    translate(origin.x, origin.y)
+                    overlay.draw(this, sWidth * scale, sHeight * scale)
+                }
+            }
+        }.apply {
             setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
             setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
             setMinimumTileDpi(180)
@@ -423,6 +461,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
             if (this is PhotoView) {
                 setScaleLevels(1F, 2F, MAX_ZOOM_SCALE)
+                setOnMatrixChangeListener {
+                    if (translationOverlay != null) this@ReaderPageImageView.invalidate()
+                }
                 // Force 2 scale levels on double tap
                 setOnDoubleTapListener(
                     object : GestureDetector.SimpleOnGestureListener() {

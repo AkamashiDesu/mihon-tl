@@ -13,12 +13,16 @@ class TranslationEnginesTest {
     @Test
     fun `reading order depends on the script and groups wrapped dialogue`() {
         val blocks = listOf(
-            DialogueBlock("next", 80, 90, 130),
-            DialogueBlock("left\nside", 0, 10, 50),
-            DialogueBlock("right", 100, 12, 48),
+            DialogueBlock("next", TextBox(80, 90, 120, 130)),
+            DialogueBlock("left\nside", TextBox(0, 10, 75, 50)),
+            DialogueBlock("right", TextBox(100, 12, 150, 48)),
         )
-        readingOrder(blocks, "ja") shouldBe listOf("right", "leftside", "next")
-        readingOrder(blocks, "en") shouldBe listOf("left side", "right", "next")
+        fun order(language: String): List<String> {
+            val grouped = groupLines(blocks, ComicLayout.AUTO, language)
+            return readingOrder(grouped, language, ComicLayout.AUTO).map { it.text }
+        }
+        order("ja") shouldBe listOf("right", "leftside", "next")
+        order("en") shouldBe listOf("left side", "right", "next")
         scriptLanguage("今日だよ") shouldBe "ja"
         scriptLanguage("이거?") shouldBe "ko"
         scriptLanguage("I see") shouldBe null
@@ -52,10 +56,13 @@ class TranslationEnginesTest {
         val calls = mutableListOf<Provider>()
         val result = translateWithFallback(options) {
             calls += it
-            if (it == Provider.GOOGLE) " Hello " else ""
+            translateRegions(listOf(DialogueBlock("Hi", TextBox(0, 0, 30, 12)))) { _ ->
+                if (it == Provider.GOOGLE) " Hello " else ""
+            }
         }
         calls shouldBe listOf(Provider.ML_KIT, Provider.GOOGLE)
-        result shouldBe (Provider.GOOGLE to "Hello")
+        result.first shouldBe Provider.GOOGLE
+        result.second.single().text shouldBe "Hello"
     }
 
     @Test

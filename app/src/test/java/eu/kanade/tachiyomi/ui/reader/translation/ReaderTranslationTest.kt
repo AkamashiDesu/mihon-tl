@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Test
@@ -30,6 +31,32 @@ class ReaderTranslationTest {
         override fun close() {
             closed = true
         }
+    }
+
+    @Test
+    fun `chapter overlays stay with each page and clear on original or stop`() = runTest {
+        val pages = chapterPages()
+        val fake = FakeTranslator()
+        fake.respond = {
+            val block = DialogueBlock("Page ${it.number}", TextBox(10, 10, 90, 50))
+            PageTranslation.Success(block.text, overlay = PageOverlay(100, 200, listOf(block)))
+        }
+        val reader = ReaderTranslation(this) { fake }
+        val first = reader.overlays(pages.first())
+        reader.start(pages[1], TranslationOptions(mode = TranslationMode.CHAPTER))
+        yield()
+        first.first()?.regions?.single()?.text shouldBe "Page 1"
+        reader.overlays(pages[2]).first()?.regions?.single()?.text shouldBe "Page 3"
+        reader.overlays(chapterPages()[0]).first() shouldBe null
+        reader.toggleOriginal()
+        first.first() shouldBe null
+        reader.select(pages[2])
+        first.first() shouldBe null
+        reader.toggleOriginal()
+        first.first()?.regions?.single()?.text shouldBe "Page 1"
+        reader.stop()
+        first.first() shouldBe null
+        fake.calls.size shouldBe 3
     }
 
     @Test

@@ -148,7 +148,7 @@ class ReaderViewModel(
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
     internal val translation = ReaderTranslation(viewModelScope) {
-        MangaTranslator(it, translationSettings.models, manga?.language ?: source?.language)
+        MangaTranslator(it, translationSettings, manga?.language ?: source?.language)
     }
 
     /**

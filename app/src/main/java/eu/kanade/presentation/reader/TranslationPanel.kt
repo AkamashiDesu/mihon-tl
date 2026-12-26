@@ -41,12 +41,17 @@ import java.util.Locale
 internal fun TranslationPanel(
     state: TranslationState,
     onRetry: () -> Unit,
+    onToggleOriginal: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(true) }
     val success = state.result as? PageTranslation.Success
+    var expanded by remember(state.page, success, state.paused) {
+        mutableStateOf(success?.overlay == null || state.paused)
+    }
     val failure = when (state.problem) {
+        TranslationProblem.OCR_MODEL -> MR.strings.translation_error_ocr_model
+        TranslationProblem.OCR_SERVICE -> MR.strings.translation_error_ocr_service
         TranslationProblem.KEY -> MR.strings.translation_error_key
         TranslationProblem.LIMIT -> MR.strings.translation_error_limit
         TranslationProblem.NETWORK -> MR.strings.translation_error_network
@@ -88,6 +93,14 @@ internal fun TranslationPanel(
                 }
                 if (state.failed > 0) {
                     TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+                }
+                if (success?.overlay != null || state.showOriginal) {
+                    val label = if (state.showOriginal) {
+                        MR.strings.translation_result
+                    } else {
+                        MR.strings.translation_original
+                    }
+                    TextButton(onClick = onToggleOriginal) { Text(stringResource(label)) }
                 }
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
@@ -132,18 +145,9 @@ internal fun TranslationPanel(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
-                        var original by remember { mutableStateOf(false) }
                         if (success != null && success.original.isNotEmpty()) {
                             if (success.engine != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Note(Locale.forLanguageTag(success.source).displayLanguage)
-                                    val toggle = if (original) {
-                                        MR.strings.translation_result
-                                    } else {
-                                        MR.strings.translation_original
-                                    }
-                                    TextButton(onClick = { original = !original }) { Text(stringResource(toggle)) }
-                                }
+                                Note(Locale.forLanguageTag(success.source).displayLanguage)
                             } else {
                                 Note(stringResource(MR.strings.translation_detected_target))
                             }
@@ -153,7 +157,7 @@ internal fun TranslationPanel(
                             PageTranslation.LoadError -> stringResource(MR.strings.translation_load_error)
                             PageTranslation.RecognitionError -> stringResource(MR.strings.translation_recognition_error)
                             PageTranslation.TranslationError -> stringResource(failure)
-                            is PageTranslation.Success -> if (original) {
+                            is PageTranslation.Success -> if (state.showOriginal) {
                                 result.original
                             } else {
                                 result.text.ifEmpty { stringResource(MR.strings.translation_empty) }
