@@ -37,6 +37,16 @@ internal data class TranslationBatch(
     val paused: BatchPause? = null,
     val problem: TranslationProblem? = null,
 ) {
+    fun percent(progress: BatchProgress?): Int {
+        if (pending.isEmpty()) return if (completed > 0) 100 else 0
+        val fraction = if (progress != null && progress.total > 0) {
+            (progress.page.toDouble() / progress.total).coerceIn(0.0, 1.0)
+        } else {
+            0.0
+        }
+        return (100 * (completed + fraction) / (completed + pending.size)).toInt().coerceAtMost(99)
+    }
+
     fun append(chapters: List<BatchChapter>, key: String): TranslationBatch {
         if (chapters.isEmpty()) return this
         if (pending.isEmpty()) return TranslationBatch(chapters.distinct(), key)

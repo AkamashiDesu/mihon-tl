@@ -10,11 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.tachiyomi.R
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
@@ -119,7 +122,8 @@ private fun LibraryRegularToolbar(
                         title = stringResource(MR.strings.action_open_random_manga),
                         onClick = onClickOpenRandomManga,
                     ),
-                    AppBar.OverflowAction(
+                    AppBar.Action(
+                        icon = ImageVector.vectorResource(R.drawable.ic_translate),
                         title = stringResource(MR.strings.translation_queue),
                         onClick = onTranslationQueue,
                     ),
@@ -153,7 +157,8 @@ private fun LibrarySelectionToolbar(
                         icon = MaterialSymbols.Rounded.FlipToBack,
                         onClick = onClickInvertSelection,
                     ),
-                    AppBar.OverflowAction(
+                    AppBar.Action(
+                        icon = ImageVector.vectorResource(R.drawable.ic_translate),
                         title = stringResource(MR.strings.translation_queue_library),
                         onClick = onTranslate,
                     ),

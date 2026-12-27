@@ -13,15 +13,23 @@ import tachiyomi.core.common.Constants
  * Class that manages [PendingIntent] of activity's
  */
 object NotificationHandler {
+    internal const val OPEN_TRANSLATION_QUEUE = "app.mihon.OPEN_TRANSLATION_QUEUE"
+
+    internal fun openTranslationQueue(context: Context) = openMainActivity(context, OPEN_TRANSLATION_QUEUE)
+
     /**
      * Returns [PendingIntent] that starts a download activity.
      *
      * @param context context of application
      */
-    internal fun openDownloadManagerPendingActivity(context: Context): PendingIntent {
+    internal fun openDownloadManagerPendingActivity(
+        context: Context,
+    ) = openMainActivity(context, Constants.SHORTCUT_DOWNLOADS)
+
+    private fun openMainActivity(context: Context, shortcut: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = Constants.SHORTCUT_DOWNLOADS
+            action = shortcut
         }
         return PendingIntent.getActivity(
             context,

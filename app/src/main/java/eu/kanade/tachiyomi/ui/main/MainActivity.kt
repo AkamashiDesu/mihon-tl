@@ -80,9 +80,11 @@ import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.more.AppMigratingScreen
+import eu.kanade.presentation.more.settings.screen.SettingsTranslationScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadCache
+import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -680,6 +682,11 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_HISTORY -> TabEvent.History
             Constants.SHORTCUT_SOURCES -> TabEvent.Browse(false)
             Constants.SHORTCUT_EXTENSIONS -> TabEvent.Browse(true)
+            NotificationHandler.OPEN_TRANSLATION_QUEUE -> {
+                navigator.popToRoot()
+                navigator.push(SettingsTranslationScreen)
+                null
+            }
             Constants.SHORTCUT_DOWNLOADS -> {
                 navigator.popToRoot()
                 TabEvent.More(toDownloads = true)

@@ -526,6 +526,9 @@
     <string name="translation_primary">Primary engine</string>
     <string name="translation_fallback">Fallback if translation fails</string>
     <string name="translation_model_use">Use model</string>
+    <string name="translation_queue_status">%1$s · %2$d%%</string>
+    <string name="translation_queue_complete">Translation queue complete</string>
+    <string name="translation_queue_attention">Translation queue paused</string>
     <string name="translation_style">Local AI response style</string>
     <string name="translation_precise">Precise · low variation</string>
     <string name="translation_expressive">Expressive · more variation</string>

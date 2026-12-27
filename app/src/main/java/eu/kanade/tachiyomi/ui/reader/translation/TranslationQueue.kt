@@ -119,10 +119,12 @@ class TranslationQueue(
     internal suspend fun drain() = withContext(Dispatchers.IO) {
         ready.join()
         runner.withLock {
+            var started = false
             while (true) {
                 val current = batch.value
                 val item = current.pending.firstOrNull() ?: break
                 if (current.paused != null) break
+                started = true
                 val options = settings.options.filterNotNull().first()
                 var problem: TranslationProblem? = null
                 val failure = try {
@@ -157,6 +159,7 @@ class TranslationQueue(
                     }
                 }
             }
+            started
         }
     }
 

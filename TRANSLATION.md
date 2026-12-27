@@ -2,7 +2,7 @@
 
 Go to **More → Settings → Translation**. Choose the language printed on the page or **Auto detect**, select your reading language, then choose an engine and tap **Save**. For example, try **Japanese → Vietnamese** if you read Japanese manga in Vietnamese. Manual selection helps with short lines and stylized lettering.
 
-Open a chapter, tap the center of the page and choose **More options → Translate**. Check the saved choices, then tap **Translate**. The reader remembers your last confirmed choices.
+Open a chapter, tap the center of the page and choose **Translate** in the top bar. Check the saved choices, then tap **Translate**. The reader remembers your last confirmed choices.
 
 - **This page** stops when you turn the page.
 - **As I read** follows you into the next chapter. It follows the page used for reading progress.
@@ -17,15 +17,19 @@ The reader temporarily uses its standard renderer and uncropped paged images dur
 | What to prepare | Where to start |
 | --- | --- |
 | Upcoming chapters | In the reader, open **Translate → As I read → Download and translate ahead**. Choose 1, 3, 5, 10, 20 or 50, then tap **Translate**. |
-| Specific chapters | Long-press a chapter, select the others, then open **More options → Translate selected chapters**. |
-| A whole comic | On its details page, open **More options → Translate whole comic**. |
-| Several comics | Long-press a library title, select the others, then open **More options → Translate selected comics**. |
+| Specific chapters | Long-press a chapter, select the others, then tap the translation icon in the top bar. |
+| A whole comic | On its details page, tap the translation icon in the top bar. |
+| Several comics | Long-press a library title, select the others, then tap the translation icon in the top bar. |
 
 For a manual batch, review the chapter count, language, OCR and translation services before tapping **Add to queue**. A whole comic includes all chapters already listed for the title, including read chapters and alternate editions. Refresh titles first if chapters are missing. Each comic runs in reading order before the next one starts. The queue skips duplicate requests for pending chapters and reuses saved pages.
 
 Lookahead starts off and only runs during **As I read** outside incognito mode. It follows the reader’s chapter order and filters. Moving into the next chapter adds another chapter to the end of the window. Stopping live translation stops new requests. Already queued chapters keep processing in the background.
 
-Open **Library → More options → Translation queue** or **More → Settings → Translation** to see progress. Pause or cancel the queue at any time. If a chapter fails, fix the problem and resume, or skip the chapter. Check **Downloads** for paused downloads. Canceling translation leaves existing downloads and saved pages intact. A download already handed to InkLingo may finish. All pending chapters use the same translation settings. Finish or cancel the queue before changing languages or engines.
+Tap the translation icon or the progress banner in **Library**, or open **More → Settings → Translation**. The queue percentage counts completed chapters and the current fraction of a chapter. Adding more chapters can lower the percentage.
+
+The reader shows an activity bar for a single page and a page count for a whole chapter. Allow notifications to see progress outside the app. Tap a queue notification to open its controls. Notifications omit comic titles and dialogue. Incognito reading suppresses live translation notifications.
+
+Pause or cancel the queue at any time. If a chapter fails, fix the problem and resume, or skip the chapter. Check **Downloads** for paused downloads. Canceling translation leaves existing downloads and saved pages intact. A download already handed to InkLingo may finish. All pending chapters use the same translation settings. Finish or cancel the queue before changing languages or engines.
 
 InkLingo reuses local and downloaded chapters. Missing chapters download through the normal downloader, including its Wi-Fi setting. Large batches use storage and can incur data costs or service charges. Cloud OCR may upload every page and online translation providers may receive the dialogue. Try a few chapters before selecting a whole library.
 

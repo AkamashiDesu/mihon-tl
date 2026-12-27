@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -31,6 +32,7 @@ import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.more.settings.screen.SettingsTranslationScreen
 import eu.kanade.presentation.reader.BulkTranslationDialog
+import eu.kanade.presentation.reader.TranslationQueueBanner
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -103,35 +105,38 @@ fun LibraryTab() {
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
                 page = state.coercedActiveCategoryIndex,
             )
-            LibraryToolbar(
-                hasActiveFilters = state.hasActiveFilters,
-                selectedCount = state.selection.size,
-                onTranslate = { translate = true },
-                onTranslationQueue = { navigator.push(SettingsTranslationScreen) },
-                title = title,
-                onClickUnselectAll = viewModel::clearSelection,
-                onClickSelectAll = viewModel::selectAll,
-                onClickInvertSelection = viewModel::invertSelection,
-                onClickFilter = viewModel::showSettingsDialog,
-                onClickRefresh = { scope.launch { val _ = onClickRefresh(state.activeCategory) } },
-                onClickGlobalUpdate = { scope.launch { val _ = onClickRefresh(null) } },
-                onClickOpenRandomManga = {
-                    scope.launch {
-                        val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
-                        if (randomItem != null) {
-                            navigator.push(MangaRoute(randomItem.libraryManga.manga.id))
-                        } else {
-                            snackbarHostState.showSnackbar(
-                                context.stringResource(MR.strings.information_no_entries_found),
-                            )
+            Column {
+                LibraryToolbar(
+                    hasActiveFilters = state.hasActiveFilters,
+                    selectedCount = state.selection.size,
+                    onTranslate = { translate = true },
+                    onTranslationQueue = { navigator.push(SettingsTranslationScreen) },
+                    title = title,
+                    onClickUnselectAll = viewModel::clearSelection,
+                    onClickSelectAll = viewModel::selectAll,
+                    onClickInvertSelection = viewModel::invertSelection,
+                    onClickFilter = viewModel::showSettingsDialog,
+                    onClickRefresh = { scope.launch { val _ = onClickRefresh(state.activeCategory) } },
+                    onClickGlobalUpdate = { scope.launch { val _ = onClickRefresh(null) } },
+                    onClickOpenRandomManga = {
+                        scope.launch {
+                            val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
+                            if (randomItem != null) {
+                                navigator.push(MangaRoute(randomItem.libraryManga.manga.id))
+                            } else {
+                                snackbarHostState.showSnackbar(
+                                    context.stringResource(MR.strings.information_no_entries_found),
+                                )
+                            }
                         }
-                    }
-                },
-                searchQuery = state.searchQuery,
-                onSearchQueryChange = viewModel::search,
-                // For scroll overlay when no tab
-                scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
-            )
+                    },
+                    searchQuery = state.searchQuery,
+                    onSearchQueryChange = viewModel::search,
+                    // For scroll overlay when no tab
+                    scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                )
+                TranslationQueueBanner { navigator.push(SettingsTranslationScreen) }
+            }
         },
         bottomBar = {
             LibraryBottomActionMenu(

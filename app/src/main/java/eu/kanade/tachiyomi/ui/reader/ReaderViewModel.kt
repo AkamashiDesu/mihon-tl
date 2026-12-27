@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -51,6 +52,7 @@ import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationQueue
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationSettings
 import eu.kanade.tachiyomi.ui.reader.translation.chaptersAhead
+import eu.kanade.tachiyomi.ui.reader.translation.notifyTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.profile
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
@@ -59,6 +61,7 @@ import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.cancelNotification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +71,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -344,12 +348,23 @@ class ReaderViewModel(
             }
             .launchIn(viewModelScope)
 
+        viewModelScope.launch {
+            translation.state.collectLatest { progress ->
+                if (progress?.working == true && !incognitoMode) {
+                    if (progress.total == 0) delay(500)
+                    context.notifyTranslation(progress)
+                } else {
+                    context.cancelNotification(Notifications.ID_TRANSLATION_READER)
+                }
+            }
+        }
         if (hasValidArgs) {
             viewModelScope.launch { init() }
         }
     }
 
     override fun onCleared() {
+        context.cancelNotification(Notifications.ID_TRANSLATION_READER)
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()

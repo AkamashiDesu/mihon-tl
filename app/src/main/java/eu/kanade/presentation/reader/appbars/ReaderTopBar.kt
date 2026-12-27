@@ -1,8 +1,12 @@
 package eu.kanade.presentation.reader.appbars
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -31,6 +35,12 @@ fun ReaderTopBar(
         subtitle = chapterTitle,
         navigateUp = navigateUp,
         actions = {
+            FilledTonalButton(
+                onClick = onTranslate,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(stringResource(MR.strings.action_translate), maxLines = 1)
+            }
             AppBarActions(
                 actions = buildList {
                     add(
@@ -48,12 +58,6 @@ fun ReaderTopBar(
                                 MaterialSymbols.Rounded.Bookmark
                             },
                             onClick = onToggleBookmarked,
-                        ),
-                    )
-                    add(
-                        AppBar.OverflowAction(
-                            title = stringResource(MR.strings.action_translate),
-                            onClick = onTranslate,
                         ),
                     )
                     onOpenInWebView?.let {

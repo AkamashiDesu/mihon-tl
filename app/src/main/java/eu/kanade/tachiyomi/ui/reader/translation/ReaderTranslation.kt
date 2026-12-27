@@ -40,7 +40,9 @@ internal data class TranslationState(
     val paused: Boolean,
     val problem: TranslationProblem? = null,
     val showOriginal: Boolean = false,
-)
+) {
+    val working get() = !paused && (result == null || completed < total)
+}
 
 internal interface PageTranslator : Closeable {
     suspend fun translate(page: ReaderPage): PageTranslation

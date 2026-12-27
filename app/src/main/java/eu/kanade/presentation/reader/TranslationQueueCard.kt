@@ -1,11 +1,15 @@
 package eu.kanade.presentation.reader
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import eu.kanade.tachiyomi.ui.reader.translation.BatchChapter
 import eu.kanade.tachiyomi.ui.reader.translation.BatchPause
@@ -70,6 +75,36 @@ internal fun BulkTranslationDialog(
 }
 
 @Composable
+internal fun TranslationQueueBanner(onClick: () -> Unit) {
+    val queue = LocalContext.current.appGraph.translationQueue
+    val batch by queue.batch.collectAsState()
+    if (batch.pending.isEmpty()) return
+    val progress by queue.progress.collectAsState()
+    val percent = batch.percent(progress)
+    Surface(onClick = onClick, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                val label = if (batch.paused != null) {
+                    MR.strings.translation_queue_attention
+                } else {
+                    MR.strings.translation_queue
+                }
+                Text(
+                    stringResource(MR.strings.translation_queue_status, stringResource(label), percent),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                    stringResource(MR.strings.translation_queue_count, batch.completed, batch.pending.size),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
 internal fun TranslationQueueCard(showStorage: Boolean) {
     val context = LocalContext.current
     val queue = context.appGraph.translationQueue
@@ -82,6 +117,10 @@ internal fun TranslationQueueCard(showStorage: Boolean) {
         Text(stringResource(MR.strings.translation_queue), style = MaterialTheme.typography.titleMedium)
         Note(stringResource(MR.strings.translation_queue_count, batch.completed, batch.pending.size))
         if (batch.pending.isNotEmpty()) {
+            LinearProgressIndicator(
+                progress = { batch.percent(progress) / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
             progress?.let { item ->
                 Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 if (item.total > 0) {

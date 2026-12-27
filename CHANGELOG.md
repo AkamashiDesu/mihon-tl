@@ -13,6 +13,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 ### Added
 - Browse Hugging Face for local AI models, choose from seven featured downloads and adjust how much translations vary.
+- Translate directly from the reader, comic and library toolbars. Track progress in the reader, library and Android notifications.
 - Download and translate upcoming chapters as you read, or queue selected chapters, whole comics and multiple library titles for offline reading.
 - Read translations in place over comic lettering. Choose ML Kit, Tesseract or Google Cloud Vision and adjust recognition for vertical manga, manhua, manhwa or horizontal comics.
 - Choose from nine translation engines in Settings, compare the original dialogue, and download offline AI models that fit your phone.

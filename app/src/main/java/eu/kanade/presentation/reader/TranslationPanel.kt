@@ -38,6 +38,44 @@ import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 
 @Composable
+internal fun TranslationProgress(state: TranslationState, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.padding(8.dp).widthIn(max = 320.dp),
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 6.dp,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(MR.strings.translation_working), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    if (state.total > 0) {
+                        stringResource(MR.strings.translation_progress, state.completed, state.total)
+                    } else {
+                        stringResource(MR.strings.translation_heading, state.page)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            ProgressBar(state)
+        }
+    }
+}
+
+@Composable
+private fun ProgressBar(state: TranslationState) {
+    if (state.total > 0) {
+        LinearProgressIndicator(progress = {
+            state.completed.toFloat() / state.total
+        }, modifier = Modifier.fillMaxWidth())
+    } else {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
 internal fun TranslationPanel(
     state: TranslationState,
     onRetry: () -> Unit,
@@ -109,12 +147,7 @@ internal fun TranslationPanel(
                     Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.translation_stop))
                 }
             }
-            if (state.total > 0 && state.completed < state.total) {
-                LinearProgressIndicator(
-                    progress = { state.completed.toFloat() / state.total },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            if (state.working) ProgressBar(state)
             if (expanded) {
                 key(state.page) {
                     Column(

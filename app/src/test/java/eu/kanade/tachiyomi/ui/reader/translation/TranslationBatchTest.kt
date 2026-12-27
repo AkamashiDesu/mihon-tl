@@ -15,6 +15,34 @@ import tachiyomi.domain.manga.model.Manga
 import java.io.File
 
 class TranslationBatchTest {
+    @Test
+    fun `progress counts finished chapters plus the fraction of the current chapter`() {
+        val items = listOf(BatchChapter(1, 2), BatchChapter(1, 3))
+        val batch = TranslationBatch(pending = items)
+        val half = BatchProgress("private title", 5, 10)
+        TranslationBatch().percent(null) shouldBe 0
+        batch.percent(BatchProgress("downloading")) shouldBe 0
+        batch.percent(half) shouldBe 25
+        val next = batch.advance(success = true)
+        next.percent(null) shouldBe 50
+        next.percent(half) shouldBe 75
+        next.percent(half.copy(page = 10)) shouldBe 99
+        next.advance(success = true).percent(null) shouldBe 100
+        batch.advance(success = false).percent(half) shouldBe 50
+    }
+
+    @Test
+    fun `reader progress stays visible between chapter pages and hides on pause or completion`() {
+        val state = TranslationState(1, null, 0, 0, 0, false)
+        state.working shouldBe true
+        val page = state.copy(result = PageTranslation.Success("ok"), completed = 1)
+        page.working shouldBe false
+        val chapter = page.copy(total = 5)
+        chapter.working shouldBe true
+        chapter.copy(paused = true).working shouldBe false
+        chapter.copy(completed = 5).working shouldBe false
+    }
+
     private val manga = Manga.create().copy(id = 7)
     private val chapters = (1L..12L).map {
         Chapter.create().copy(id = it, mangaId = manga.id, sourceOrder = 12 - it)

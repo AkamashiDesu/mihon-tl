@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
@@ -83,6 +81,7 @@ import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.TranslationDialog
 import eu.kanade.presentation.reader.TranslationPanel
+import eu.kanade.presentation.reader.TranslationProgress
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
@@ -326,13 +325,10 @@ class ReaderActivity : BaseActivity() {
                             Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                         },
                     )
-                } else if (!state.menuVisible && translation != null && result == null) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(12.dp)
-                            .size(24.dp),
+                } else if (translation?.working == true) {
+                    TranslationProgress(
+                        state = checkNotNull(translation),
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                     )
                 } else if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
