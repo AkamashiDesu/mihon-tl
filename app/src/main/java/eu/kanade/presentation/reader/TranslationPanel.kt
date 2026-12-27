@@ -49,16 +49,7 @@ internal fun TranslationPanel(
     var expanded by remember(state.page, success, state.paused) {
         mutableStateOf(success?.overlay == null || state.paused)
     }
-    val failure = when (state.problem) {
-        TranslationProblem.OCR_MODEL -> MR.strings.translation_error_ocr_model
-        TranslationProblem.OCR_SERVICE -> MR.strings.translation_error_ocr_service
-        TranslationProblem.KEY -> MR.strings.translation_error_key
-        TranslationProblem.LIMIT -> MR.strings.translation_error_limit
-        TranslationProblem.NETWORK -> MR.strings.translation_error_network
-        TranslationProblem.MODEL -> MR.strings.translation_error_model
-        TranslationProblem.LANGUAGE -> MR.strings.translation_error_language
-        else -> MR.strings.translation_engine_error
-    }
+    val failure = state.problem.failureLabel
     Surface(
         modifier = modifier.padding(8.dp).widthIn(max = 560.dp),
         shape = MaterialTheme.shapes.large,
@@ -169,4 +160,15 @@ internal fun TranslationPanel(
             }
         }
     }
+}
+
+internal val TranslationProblem?.failureLabel get() = when (this) {
+    TranslationProblem.OCR_MODEL -> MR.strings.translation_error_ocr_model
+    TranslationProblem.OCR_SERVICE -> MR.strings.translation_error_ocr_service
+    TranslationProblem.KEY -> MR.strings.translation_error_key
+    TranslationProblem.LIMIT -> MR.strings.translation_error_limit
+    TranslationProblem.NETWORK -> MR.strings.translation_error_network
+    TranslationProblem.MODEL -> MR.strings.translation_error_model
+    TranslationProblem.LANGUAGE -> MR.strings.translation_error_language
+    else -> MR.strings.translation_engine_error
 }

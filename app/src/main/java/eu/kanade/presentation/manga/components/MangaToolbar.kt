@@ -30,6 +30,7 @@ fun MangaToolbar(
     title: String,
     hasFilters: Boolean,
     navigateUp: () -> Unit,
+    onTranslate: () -> Unit,
     onClickFilter: () -> Unit,
     onClickShare: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
@@ -76,6 +77,18 @@ fun MangaToolbar(
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             AppBarActions(
                 actions = buildList {
+                    add(
+                        AppBar.OverflowAction(
+                            title = stringResource(
+                                if (isActionMode) {
+                                    MR.strings.translation_queue_selected
+                                } else {
+                                    MR.strings.translation_queue_whole
+                                },
+                            ),
+                            onClick = onTranslate,
+                        ),
+                    )
                     if (isActionMode) {
                         add(
                             AppBar.Action(

@@ -8,9 +8,28 @@ Open a chapter, tap the center of the page and choose **More options → Transla
 - **As I read** follows you into the next chapter. It follows the page used for reading progress.
 - **Whole chapter** starts with the current page and loads all pages through the reader. This can use mobile data and provider quota. Keep the chapter open while it works.
 
-Translated dialogue appears over the lettering on the page. Zoom or pan to read small print. Tap the center to open the reader controls. **Original** hides the overlays so you can see the unmodified art. **Translated** restores them without another request. Expand the arrow to see a selectable transcript of the translation or recognized original. **Retry** keeps successful pages and retries failures. **×** stops translation and clears results. Results stay in memory for the current chapter. The original art, manga files, library and backups are unchanged.
+Translated dialogue appears over the lettering on the page. Zoom or pan to read small print. Tap the center to open the reader controls. **Original** hides the overlays so you can see the unmodified art. **Translated** restores them without another request. Expand the arrow to see a selectable transcript of the translation or recognized original. **Retry** keeps successful pages and retries failures. **×** stops live translation and hides the overlays for this chapter. Live translations stay in memory. Chapters prepared by the queue also have a saved copy.
 
 The reader temporarily uses its standard renderer and uncropped paged images during translation. Stopping translation restores the preferred renderer and border setting. WebGPU filters and paired spreads are unavailable while using the standard renderer.
+
+## Download and translate in advance
+
+| What to prepare | Where to start |
+| --- | --- |
+| Upcoming chapters | In the reader, open **Translate → As I read → Download and translate ahead**. Choose 1, 3, 5, 10, 20 or 50, then tap **Translate**. |
+| Specific chapters | Long-press a chapter, select the others, then open **More options → Translate selected chapters**. |
+| A whole comic | On its details page, open **More options → Translate whole comic**. |
+| Several comics | Long-press a library title, select the others, then open **More options → Translate selected comics**. |
+
+For a manual batch, review the chapter count, language, OCR and translation services before tapping **Add to queue**. A whole comic includes all chapters already listed for the title, including read chapters and alternate editions. Refresh titles first if chapters are missing. Each comic runs in reading order before the next one starts. The queue skips duplicate requests for pending chapters and reuses saved pages.
+
+Lookahead starts off and only runs during **As I read** outside incognito mode. It follows the reader’s chapter order and filters. Moving into the next chapter adds another chapter to the end of the window. Stopping live translation stops new requests. Already queued chapters keep processing in the background.
+
+Open **Library → More options → Translation queue** or **More → Settings → Translation** to see progress. Pause or cancel the queue at any time. If a chapter fails, fix the problem and resume, or skip the chapter. Check **Downloads** for paused downloads. Canceling translation leaves existing downloads and saved pages intact. A download already handed to Mihon may finish. All pending chapters use the same translation settings. Finish or cancel the queue before changing languages or engines.
+
+Mihon reuses local and downloaded chapters. Missing chapters download through the normal downloader, including its Wi-Fi setting. Large batches use storage and can incur data costs or service charges. Cloud OCR may upload every page and online translation providers may receive the dialogue. Try a few chapters before selecting a whole library.
+
+Completed chapters open with their overlays automatically when the translation settings match. Saved text and overlay positions stay in the app’s private storage, outside backups. They never modify the comic images or mark a chapter as read. If the source replaces pages, delete saved translations in **Settings → Translation** once the queue is empty, then prepare the affected chapters again. This removes all saved translations and keeps downloaded chapters.
 
 ## Recognize the lettering
 

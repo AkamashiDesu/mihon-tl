@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 class TranslationOverlayTest {
     private val settings = SimplePagedSettings(false, false, false, false)
@@ -68,9 +69,17 @@ class TranslationOverlayTest {
             override suspend fun getPages() = listOf(page)
         }
         val options = TranslationOptions(source = "en", target = "en", highDetail = true)
-        MangaTranslator(options, context.appGraph.translationSettings, "en").use { translator ->
-            val result = translator.translate(page)
-            assertTrue(result.toString(), result is PageTranslation.Success && "HELLO" in result.original)
+        page.chapter.state = ReaderChapter.State.Loaded(listOf(page))
+        val store = TranslationStore(File(context.cacheDir, "test-batch-ocr"))
+        assertTrue(store.clear())
+        try {
+            MangaTranslator(options, context.appGraph.translationSettings, "en").use { translator ->
+                translateBatchChapter(page.chapter, options.profile(), store, translator) { _, _ -> }
+            }
+            val result = store.load(page.chapter, options.profile()).getValue(0)
+            assertTrue(result.toString(), "HELLO" in result.original)
+        } finally {
+            assertTrue(store.clear())
         }
     }
 }

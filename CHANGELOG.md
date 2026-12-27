@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Download and translate upcoming chapters as you read, or queue selected chapters, whole comics and multiple library titles for offline reading.
 - Read translations in place over comic lettering. Choose ML Kit, Tesseract or Google Cloud Vision and adjust recognition for vertical manga, manhua, manhwa or horizontal comics.
 - Choose from nine translation engines in Settings, compare the original dialogue, and download offline AI models that fit your phone.
 - Translate pages while reading or prepare the whole chapter from the reader menu. Choose on-device translation or a local or online AI server.

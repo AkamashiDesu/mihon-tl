@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.ui.reader.translation.Provider
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationServer
+import eu.kanade.tachiyomi.ui.reader.translation.profile
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -86,13 +87,17 @@ private val Provider.description get() = when (this) {
 }
 
 @Composable
-internal fun TranslationDialog(onStart: (TranslationOptions) -> Unit, onDismiss: () -> Unit) {
+internal fun TranslationDialog(
+    onStart: (TranslationOptions) -> Unit,
+    onDismiss: () -> Unit,
+    batchSize: Int? = null,
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.imePadding().padding(12.dp).widthIn(max = 560.dp).fillMaxHeight(0.91f),
         ) {
-            TranslationEditor(onDismiss = onDismiss, onStart = onStart)
+            TranslationEditor(onDismiss = onDismiss, onStart = onStart, batchSize = batchSize)
         }
     }
 }
@@ -102,9 +107,11 @@ internal fun TranslationEditor(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onStart: ((TranslationOptions) -> Unit)? = null,
+    batchSize: Int? = null,
 ) {
     val settings = LocalContext.current.appGraph.translationSettings
     val saved by settings.options.collectAsState()
+    val batch by LocalContext.current.appGraph.translationQueue.batch.collectAsState()
     val initial = saved
     if (initial == null) {
         CircularProgressIndicator()
@@ -121,6 +128,8 @@ internal fun TranslationEditor(
     val selected = models.installed.find { it.name == draft.localModel }
     val missing = engines.firstOrNull { !draft.configured(it) }
     val error = when {
+        batch.pending.isNotEmpty() && batch.profile != remember(draft) { draft.profile() } ->
+            stringResource(MR.strings.translation_queue_settings)
         draft.source == draft.target -> stringResource(MR.strings.translation_same)
         draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
             stringResource(MR.strings.translation_required, stringResource(MR.strings.translation_vision))
@@ -135,7 +144,11 @@ internal fun TranslationEditor(
     Column(modifier.fillMaxWidth()) {
         if (onStart != null) {
             Text(
-                stringResource(MR.strings.action_translate),
+                if (batchSize == null) {
+                    stringResource(MR.strings.action_translate)
+                } else {
+                    stringResource(MR.strings.translation_queue_title, batchSize)
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 20.dp, top = 16.dp),
             )
@@ -144,8 +157,10 @@ internal fun TranslationEditor(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            TranslationQueueCard(showStorage = onStart == null)
             SelectionCard {
-                LanguageOptions(draft) { draft = it }
+                if (batchSize != null) Note(stringResource(MR.strings.translation_queue_info))
+                LanguageOptions(draft, batchSize == null) { draft = it }
                 Note(stringResource(MR.strings.translation_overlay_note))
             }
             SelectionCard {
@@ -218,6 +233,7 @@ internal fun TranslationEditor(
             ) {
                 val label = when {
                     saving -> MR.strings.translation_saving
+                    batchSize != null -> MR.strings.translation_queue_add
                     onStart == null -> MR.strings.action_save
                     else -> MR.strings.action_translate
                 }
@@ -293,7 +309,11 @@ private fun RecognitionOptions(options: TranslationOptions, update: (Translation
 }
 
 @Composable
-private fun LanguageOptions(options: TranslationOptions, update: (TranslationOptions) -> Unit) {
+private fun LanguageOptions(
+    options: TranslationOptions,
+    showMode: Boolean,
+    update: (TranslationOptions) -> Unit,
+) {
     val targets = remember {
         TranslateLanguage.getAllLanguages().associateWith {
             val locale = Locale.forLanguageTag(it)
@@ -314,6 +334,7 @@ private fun LanguageOptions(options: TranslationOptions, update: (TranslationOpt
     Choice(stringResource(MR.strings.translation_target), targets, options.target) {
         update(options.copy(target = it))
     }
+    if (!showMode) return
     HorizontalDivider()
     Choice(
         stringResource(MR.strings.translation_mode),
@@ -326,7 +347,16 @@ private fun LanguageOptions(options: TranslationOptions, update: (TranslationOpt
     ) { update(options.copy(mode = it)) }
     when (options.mode) {
         TranslationMode.CHAPTER -> Note(stringResource(MR.strings.translation_chapter_note))
-        TranslationMode.READING -> Note(stringResource(MR.strings.translation_reading_note))
+        TranslationMode.READING -> {
+            Note(stringResource(MR.strings.translation_reading_note))
+            val choices =
+                mapOf(0 to stringResource(MR.strings.disabled), 1 to stringResource(MR.strings.translation_next)) +
+                    listOf(3, 5, 10, 20, 50).associateWith { stringResource(MR.strings.translation_ahead_count, it) }
+            Choice(stringResource(MR.strings.translation_ahead), choices, options.ahead) {
+                update(options.copy(ahead = it))
+            }
+            if (options.ahead > 0) Note(stringResource(MR.strings.translation_ahead_hint))
+        }
         else -> Unit
     }
 }

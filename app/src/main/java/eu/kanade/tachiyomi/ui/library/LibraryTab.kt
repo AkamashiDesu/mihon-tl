@@ -8,8 +8,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +29,8 @@ import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
+import eu.kanade.presentation.more.settings.screen.SettingsTranslationScreen
+import eu.kanade.presentation.reader.BulkTranslationDialog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -65,6 +69,18 @@ fun LibraryTab() {
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    var translate by remember { mutableStateOf(false) }
+    if (translate) {
+        BulkTranslationDialog(
+            manga = state.selectedManga,
+            onDismiss = { translate = false },
+            onQueued = {
+                translate = false
+                viewModel.clearSelection()
+            },
+        )
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     val onClickRefresh: suspend (Category?) -> Boolean = { category ->
@@ -90,6 +106,8 @@ fun LibraryTab() {
             LibraryToolbar(
                 hasActiveFilters = state.hasActiveFilters,
                 selectedCount = state.selection.size,
+                onTranslate = { translate = true },
+                onTranslationQueue = { navigator.push(SettingsTranslationScreen) },
                 title = title,
                 onClickUnselectAll = viewModel::clearSelection,
                 onClickSelectAll = viewModel::selectAll,

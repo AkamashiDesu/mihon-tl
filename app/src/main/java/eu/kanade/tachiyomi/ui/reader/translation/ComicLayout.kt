@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
+import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
+@Serializable
 internal data class TextBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width get() = right - left
     val height get() = bottom - top
@@ -31,8 +33,10 @@ internal data class TextBox(val left: Int, val top: Int, val right: Int, val bot
     }
 }
 
+@Serializable
 internal data class DialogueBlock(val text: String, val box: TextBox, val background: Int = -1)
 
+@Serializable
 internal data class PageOverlay(val width: Int, val height: Int, val regions: List<DialogueBlock>)
 
 internal fun readingOrder(

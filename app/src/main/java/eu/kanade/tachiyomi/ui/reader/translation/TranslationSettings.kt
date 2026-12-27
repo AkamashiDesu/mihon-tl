@@ -71,6 +71,7 @@ internal data class TranslationOptions(
     val source: String = "auto",
     val target: String = "en",
     val mode: TranslationMode = TranslationMode.READING,
+    val ahead: Int = 0,
     val primary: Provider = Provider.ML_KIT,
     val fallback: Provider? = null,
     val localModel: String = "",

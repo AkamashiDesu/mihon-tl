@@ -45,9 +45,13 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.BatchChapter
 import eu.kanade.tachiyomi.ui.reader.translation.MangaTranslator
 import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
+import eu.kanade.tachiyomi.ui.reader.translation.TranslationQueue
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationSettings
+import eu.kanade.tachiyomi.ui.reader.translation.chaptersAhead
+import eu.kanade.tachiyomi.ui.reader.translation.profile
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
@@ -115,6 +119,7 @@ class ReaderViewModel(
     private val imageSaver: ImageSaver,
     val readerPreferences: ReaderPreferences,
     translationSettings: TranslationSettings,
+    private val translationQueue: TranslationQueue,
     private val basePreferences: BasePreferences,
     private val downloadPreferences: DownloadPreferences,
     private val trackPreferences: TrackPreferences,
@@ -147,7 +152,21 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
-    internal val translation = ReaderTranslation(viewModelScope) {
+    private var previousWindow = emptySet<BatchChapter>()
+    internal val translation = ReaderTranslation(
+        scope = viewModelScope,
+        loadSaved = { book, options ->
+            val saved = options ?: translationSettings.options.filterNotNull().first()
+            translationQueue.store.load(book, saved.profile())
+        },
+        onReading = { chapter, options ->
+            if (!incognitoMode) {
+                val window = chaptersAhead(chapterList, chapter, options.ahead)
+                translationQueue.enqueue(window.filterNot(previousWindow::contains), options)
+                previousWindow = window.toSet()
+            }
+        },
+    ) {
         MangaTranslator(it, translationSettings, manga?.language ?: source?.language)
     }
 
@@ -610,6 +629,7 @@ class ReaderViewModel(
      * if setting is enabled and [currentChapter] is queued for download
      */
     private suspend fun cancelQueuedDownloads(currentChapter: ReaderChapter): Download? {
+        if (translationQueue.batch.value.pending.firstOrNull()?.chapterId == currentChapter.chapter.id) return null
         return downloadManager.getQueuedDownloadOrNull(currentChapter.chapter.id)?.also {
             downloadManager.cancelQueuedDownloads(listOf(it))
         }
@@ -942,6 +962,7 @@ class ReaderViewModel(
     }
 
     fun openTranslationDialog() {
+        previousWindow = emptySet()
         val chapter = activeChapter ?: getCurrentChapter() ?: return
         val page = chapter.pages?.getOrNull(chapter.requestedPage) ?: return
         mutableState.update { it.copy(dialog = Dialog.Translate(page)) }

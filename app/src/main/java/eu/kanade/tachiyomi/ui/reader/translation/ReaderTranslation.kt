@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,9 +13,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.io.Closeable
 
 internal sealed interface PageTranslation {
+    @Serializable
     data class Success(
         val text: String,
         val original: String = "",
@@ -46,6 +49,8 @@ internal interface PageTranslator : Closeable {
 /** Confined to the reader's main scope. The cache belongs to one chapter and one language pair. */
 internal class ReaderTranslation(
     private val scope: CoroutineScope,
+    private val loadSaved: suspend (ReaderChapter, TranslationOptions?) -> SavedPages = { _, _ -> emptyMap() },
+    private val onReading: (ReaderChapter, TranslationOptions) -> Unit = { _, _ -> },
     private val createTranslator: (TranslationOptions) -> PageTranslator,
 ) {
     private val mutableState = MutableStateFlow<TranslationState?>(null)
@@ -54,6 +59,9 @@ internal class ReaderTranslation(
     var options = TranslationOptions()
         private set
 
+    private var cachedOnly = false
+    private var restoreJob: Job? = null
+    private var lastChapter: ReaderChapter? = null
     private var selected: ReaderPage? = null
     private val results = mutableMapOf<Int, PageTranslation>()
     private var worker: Job? = null
@@ -72,20 +80,49 @@ internal class ReaderTranslation(
 
     fun start(page: ReaderPage, settings: TranslationOptions) {
         stop()
+        lastChapter = page.chapter
         options = settings
+        if (settings.mode == TranslationMode.READING && settings.ahead > 0) {
+            onReading(page.chapter, settings)
+        }
         selected = page
         refresh()
     }
 
     fun select(page: ReaderPage) {
-        val previous = selected ?: return
+        val previous = selected
+        if (previous == null || cachedOnly) {
+            if (lastChapter !== page.chapter) {
+                stop()
+                lastChapter = page.chapter
+                selected = page
+                cachedOnly = true
+                restoreJob = scope.launch {
+                    val saved = loadSaved(page.chapter, null)
+                    currentCoroutineContext().ensureActive()
+                    if (saved.isNotEmpty() && page.chapter.pages?.all { it.index in saved } == true) {
+                        results.putAll(saved)
+                        selected?.let(::publish)
+                    }
+                }
+            } else if (cachedOnly) {
+                selected = page
+                if (results.isNotEmpty()) publish(page)
+            }
+            return
+        }
         if (previous === page || (previous.chapter === page.chapter && previous.index == page.index)) return
-        if (page.chapter !== previous.chapter || options.mode == TranslationMode.PAGE) {
+        if (page.chapter !== previous.chapter) {
             if (options.mode == TranslationMode.READING) {
                 start(page, options)
             } else {
                 stop()
+                select(page)
             }
+            return
+        }
+        if (options.mode == TranslationMode.PAGE) {
+            stop()
             return
         }
         selected = page
@@ -99,6 +136,9 @@ internal class ReaderTranslation(
     }
 
     fun stop() {
+        restoreJob?.cancel()
+        restoreJob = null
+        cachedOnly = false
         worker?.cancel()
         worker = null
         problem = null
@@ -112,7 +152,7 @@ internal class ReaderTranslation(
             page = page.number,
             result = results[page.index] ?: PageTranslation.TranslationError.takeIf { enginePaused },
             completed = results.size,
-            total = if (options.mode == TranslationMode.CHAPTER) page.chapter.pages.orEmpty().size else 0,
+            total = if (cachedOnly || options.mode == TranslationMode.CHAPTER) page.chapter.pages.orEmpty().size else 0,
             failed = results.values.count { it !is PageTranslation.Success } + if (enginePaused) 1 else 0,
             paused = enginePaused,
             problem = problem,
@@ -132,6 +172,18 @@ internal class ReaderTranslation(
         if (enginePaused || worker?.isActive == true || nextPage() == null) return
         worker = scope.launch {
             try {
+                if (results.isEmpty()) {
+                    val first = selected ?: return@launch
+                    val saved = loadSaved(first.chapter, options)
+                    currentCoroutineContext().ensureActive()
+                    if (options.mode == TranslationMode.PAGE) {
+                        saved[first.index]?.let { results[first.index] = it }
+                    } else {
+                        results.putAll(saved)
+                    }
+                    publish(selected ?: return@launch)
+                    if (nextPage() == null) return@launch
+                }
                 createTranslator(options).use { translator ->
                     while (true) {
                         val page = nextPage() ?: break
