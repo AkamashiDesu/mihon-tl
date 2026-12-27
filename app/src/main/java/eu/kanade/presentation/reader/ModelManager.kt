@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ internal fun ModelManager(models: LocalModels, selected: String, choose: (String
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     val state by models.storage.collectAsState()
+    var browsing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<LocalModel?>(null) }
     LaunchedEffect(models) { models.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -46,7 +48,12 @@ internal fun ModelManager(models: LocalModels, selected: String, choose: (String
             return@Column
         }
         Note(stringResource(MR.strings.translation_model_tip))
-        for (model in LocalModel.entries) {
+        FilledTonalButton(onClick = { browsing = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(MR.strings.translation_browse))
+        }
+        val choices = state.installed + state.partial.keys + listOfNotNull(state.active, state.failed) +
+            LocalModel.featured
+        for (model in choices.distinctBy { it.sha256 }) {
             HorizontalDivider()
             val installed = model in state.installed
             val active = model == state.active
@@ -62,6 +69,7 @@ internal fun ModelManager(models: LocalModels, selected: String, choose: (String
                 if (installed) RadioButton(selected = checked, onClick = null)
                 Column(Modifier.weight(1f)) {
                     Text(model.label, style = MaterialTheme.typography.titleSmall)
+                    Note(model.repo.substringBefore('/'))
                     Note(stringResource(MR.strings.translation_model_specs, size(model.bytes), model.ramGb))
                     val hint = when {
                         !compatible -> MR.strings.translation_ram
@@ -114,6 +122,17 @@ internal fun ModelManager(models: LocalModels, selected: String, choose: (String
             }
             if (state.failed == model) Note(stringResource(MR.strings.translation_model_failure))
         }
+    }
+    if (browsing) {
+        ModelBrowser(
+            storage = state,
+            onDismiss = { browsing = false },
+            onSelect = { model ->
+                browsing = false
+                choose(model.name)
+                if (model !in state.installed) models.fetch(model)
+            },
+        )
     }
     removing?.let { model ->
         AlertDialog(

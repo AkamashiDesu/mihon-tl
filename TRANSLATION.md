@@ -69,17 +69,23 @@ For Gemini, Local AI and OpenAI-compatible models, you can add a short instructi
 
 ## Download and manage local AI
 
-1. Select **Local AI**. The reader checks the processor, total RAM and free space and recommends the largest model that fits. Choose a smaller one for faster responses or if other apps use a lot of memory.
+Select **Local AI → Browse Hugging Face** to explore public LiteRT-LM downloads. Search by keyword or enter an exact `owner/repository`, then choose a repository and file. Searches go to Hugging Face. Check the publisher, license and file size before fetching. “Uncensored” is a publisher label. Community models can produce unexpected output and compatibility varies by model and device. The browser filters out gated repositories and known accelerator-only files. For GGUF models, use a separate server with the OpenAI-compatible provider.
+
+1. Select **Local AI**. The reader checks the processor, total RAM and free space and suggests a featured model based on available resources. Choose a smaller one for faster responses or if other apps use a lot of memory.
 2. Tap **Fetch** on Wi-Fi. The app downloads a pinned file from Hugging Face, checks its size and SHA-256 and installs it in private storage. Keep the app open. Use **Pause** and then **Fetch** to resume partial downloads.
-3. Select an installed model and tap **Save**. The first page can take longer to load. To change models or free space, return to **Manage local AI models**. **Delete** removes installed or partial files after confirmation.
+3. Select an installed model, choose a response style and tap **Save**. **Precise** limits variation and **Expressive** allows more variation. The first page can take longer to load. To change models or free space, return to **Manage local AI models**. **Delete** removes installed or partial files after confirmation.
 
 | Model | Approximate download | Suggested phone RAM |
 | --- | ---: | ---: |
 | [Qwen3 0.6B](https://huggingface.co/litert-community/Qwen3-0.6B) | 614 MB | 4 GB |
 | [Qwen2.5 1.5B](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct) | 1.60 GB | 6 GB |
+| [SmolLM3 3B](https://huggingface.co/litert-community/SmolLM3-3B) | 2.01 GB | 8 GB |
 | [Qwen3 4B](https://huggingface.co/litert-community/Qwen3-4B) | 2.27 GB | 10 GB |
+| [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | 2.48 GB | 10 GB |
+| [Gemma 4 E2B Uncensored MAX](https://huggingface.co/PeppX/gemma-4-e2b-uncensored-litertlm) | 2.55 GB | 10 GB |
+| [Phi-4 Mini Instruct](https://huggingface.co/litert-community/Phi-4-mini-instruct) | 3.91 GB | 12 GB |
 
-These estimates allow for memory reserved by Android. The storage check leaves about 512 MB free. Available memory at runtime, speed and heat vary by device. Local AI runs on the CPU through LiteRT-LM on ARM64 or x86_64. Use the 64-bit or universal APK. On a 32-bit phone choose ML Kit or an online engine.
+These estimates allow for memory reserved by Android. The download check leaves about 512 MB free. Keep extra space available for the runtime cache, which can approach the size of the model on first use. Deleting the model also clears its cache. Available memory at runtime, speed and heat vary by device. Local AI runs on the CPU through LiteRT-LM on ARM64 or x86_64. Use the 64-bit or universal APK. On a 32-bit phone choose ML Kit or an online engine.
 
 ## Privacy and limitations
 

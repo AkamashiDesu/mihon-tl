@@ -125,10 +125,9 @@ internal class MangaTranslator(
             } else {
                 translateRegions(dialogue) { text ->
                     if (provider == Provider.LOCAL) {
-                        val model = LocalModel.valueOf(options.localModel)
                         val prompt = instructions(source, options.target, options.prompt)
                         val prompts = dialogueChunks(listOf(text), 900).map { "$prompt\n\n$it" }
-                        settings.models.translate(model, prompts)
+                        settings.models.translate(options.localModel, options.localStyle, prompts)
                     } else {
                         val server = options.config(provider)
                         server.translate(listOf(text), source, options.target, provider, options.prompt)

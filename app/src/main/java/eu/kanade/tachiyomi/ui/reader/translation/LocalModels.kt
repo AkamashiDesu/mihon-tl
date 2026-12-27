@@ -8,9 +8,11 @@ import android.os.StatFs
 import android.os.storage.StorageManager
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.CancellationException
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -33,40 +36,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-
-internal enum class LocalModel(
-    val label: String,
-    val ramGb: Int,
-    val bytes: Long,
-    val sha256: String,
-    path: String,
-) {
-    SMALL(
-        "Qwen3 0.6B",
-        4,
-        613722264,
-        "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108",
-        "Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B.litertlm",
-    ),
-    MEDIUM(
-        "Qwen2.5 1.5B",
-        6,
-        1597922856,
-        "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
-        "Qwen2.5-1.5B-Instruct/resolve/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/" +
-            "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
-    ),
-    LARGE(
-        "Qwen3 4B",
-        10,
-        2272935936L,
-        "4877b236f09c0b519958612afeb3c6fc6575c7ce56080d0d3a5406150e0ff9ce",
-        "Qwen3-4B/resolve/69b011704fdc6859cee4413087e4b6487537afbc/qwen3_4b_mixed_int4.litertlm",
-    ),
-    ;
-
-    val url = "https://huggingface.co/litert-community/$path"
-}
 
 internal data class ModelStorage(
     val supported: Boolean = false,
@@ -82,7 +51,9 @@ internal data class ModelStorage(
     fun fits(model: LocalModel) = model in installed ||
         available >= model.bytes - partial.getOrDefault(model, 0L) + 512_000_000L
 
-    val recommended get() = LocalModel.entries.lastOrNull { compatible(it) && fits(it) }
+    val recommended get() = LocalModel.featured
+        .filter { it.repo.startsWith("litert-community/") && compatible(it) && fits(it) }
+        .maxByOrNull { it.ramGb }
 }
 
 internal class LocalModels(context: Context, private val scope: CoroutineScope) {
@@ -102,8 +73,19 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
     private fun cache(model: LocalModel) = File(app.cacheDir, "litert-${model.sha256}")
     private fun part(model: LocalModel) = File(folder, "${model.sha256}.part")
 
-    init {
-        refresh()
+    private fun descriptor(model: LocalModel) = File(folder, "${model.sha256}.json")
+
+    private val initialScan = scope.launch(Dispatchers.IO) { mutable.value = inspect() }
+
+    private fun catalog(): List<LocalModel> {
+        val saved = folder.listFiles().orEmpty().filter { it.extension == "json" }.mapNotNull { entry ->
+            try {
+                Json.decodeFromString<LocalModel>(entry.readText()).takeIf { it.sha256 == entry.nameWithoutExtension }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return (LocalModel.featured + saved).distinctBy { it.sha256 }
     }
 
     private fun inspect(): ModelStorage {
@@ -117,17 +99,18 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         } catch (_: IOException) {
             free
         }
+        val models = catalog()
         return ModelStorage(
             supported = Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.any { it == "arm64-v8a" || it == "x86_64" },
             ram = info.totalMem,
             available = available,
-            installed = LocalModel.entries.filterTo(mutableSetOf()) { file(it).length() == it.bytes },
-            partial = LocalModel.entries.associateWith { part(it).length() },
+            installed = models.filterTo(mutableSetOf()) { file(it).length() == it.bytes },
+            partial = models.associateWith { part(it).length() }.filterValues { it > 0 },
         )
     }
 
     fun refresh() {
-        if (job?.isCompleted == false) return
+        if (!initialScan.isCompleted || job?.isCompleted == false) return
         job = scope.launch(Dispatchers.IO) { mutable.value = inspect() }
     }
 
@@ -135,6 +118,7 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         val device = inspect()
         check(device.compatible(model) && device.fits(model))
         if (model in device.installed) return@change
+        if (model !in LocalModel.featured) descriptor(model).writeText(Json.encodeToString(model))
         val temp = part(model)
         val offset = temp.length()
         if (offset < model.bytes) {
@@ -181,7 +165,7 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         inference.withLock {
             if (loaded?.first == model) unload()
             check(cache(model).deleteRecursively())
-            for (item in listOf(part(model), file(model))) {
+            for (item in listOf(part(model), file(model), descriptor(model))) {
                 if (item.exists()) check(item.delete())
             }
         }
@@ -190,6 +174,7 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
     private fun change(model: LocalModel, action: suspend () -> Unit) {
         if (job?.isCompleted == false) return
         job = scope.launch(Dispatchers.IO) {
+            initialScan.join()
             mutable.update { it.copy(active = model, failed = null) }
             var failed: LocalModel? = null
             try {
@@ -225,32 +210,49 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         return engine
     }
 
-    suspend fun translate(model: LocalModel, prompts: List<String>): String = inference.withLock {
-        check(storage.value.compatible(model) && file(model).length() == model.bytes)
-        idle?.cancel()
-        try {
-            val engine = load(model)
-            val config = ConversationConfig(
-                thinkingConfig = ThinkingConfig(enableThinking = false),
-                maxOutputToken = 1024,
-            )
-            prompts.map { prompt ->
-                currentCoroutineContext().ensureActive()
-                engine.createConversation(config).use { chat ->
-                    val answer = StringBuilder()
-                    chat.sendMessageStream(prompt).collect { message ->
-                        message.contents.contents.filterIsInstance<Content.Text>().forEach { answer.append(it.text) }
+    suspend fun translate(id: String, style: LocalStyle, prompts: List<String>): String {
+        initialScan.join()
+        return inference.withLock {
+            val model = storage.value.installed.first { it.name == id }
+            check(storage.value.compatible(model) && file(model).length() == model.bytes)
+            idle?.cancel()
+            try {
+                val engine = load(model)
+                val config = ConversationConfig(
+                    // SmolLM3 needs its own system flag to return dialogue promptly on LiteRT-LM.
+                    systemInstruction = if (model.filename.startsWith("SmolLM3-", ignoreCase = true)) {
+                        Contents.of("/no_think")
+                    } else {
+                        null
+                    },
+                    samplerConfig = when (style) {
+                        LocalStyle.DEFAULT -> null
+                        LocalStyle.PRECISE -> SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1)
+                        LocalStyle.EXPRESSIVE -> SamplerConfig(topK = 32, topP = 0.9, temperature = 0.7)
+                    },
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                    maxOutputToken = 1024,
+                )
+                prompts.map { prompt ->
+                    currentCoroutineContext().ensureActive()
+                    engine.createConversation(config).use { chat ->
+                        val answer = StringBuilder()
+                        chat.sendMessageStream(prompt).collect { message ->
+                            message.contents.contents.filterIsInstance<Content.Text>().forEach {
+                                answer.append(it.text)
+                            }
+                        }
+                        answer.toString().trim().also { check(it.isNotBlank()) }
                     }
-                    answer.toString().trim().also { check(it.isNotBlank()) }
+                }.joinToString("\n\n")
+            } catch (e: LinkageError) {
+                throw IllegalStateException("Local runtime unavailable", e)
+            } finally {
+                // Reuse weights across page turns, but never retain a conversation or its text.
+                idle = scope.launch(Dispatchers.IO) {
+                    delay(45_000)
+                    inference.withLock { unload() }
                 }
-            }.joinToString("\n\n")
-        } catch (e: LinkageError) {
-            throw IllegalStateException("Local runtime unavailable", e)
-        } finally {
-            // Reuse weights across page turns, but never retain a conversation or its text.
-            idle = scope.launch(Dispatchers.IO) {
-                delay(45_000)
-                inference.withLock { unload() }
             }
         }
     }

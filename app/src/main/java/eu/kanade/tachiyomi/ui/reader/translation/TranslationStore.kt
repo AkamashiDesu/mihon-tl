@@ -17,6 +17,7 @@ internal fun TranslationOptions.profile(): String {
         ahead = 0,
         visionKey = "",
         servers = active.filter { it.configurable }.associateWith { config(it).copy(token = "") },
+        localStyle = if (Provider.LOCAL in active) localStyle else LocalStyle.DEFAULT,
         localModel = localModel.takeIf { Provider.LOCAL in active }.orEmpty(),
     )
     return Json.encodeToString(output).digest()

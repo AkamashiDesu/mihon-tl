@@ -27,6 +27,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal enum class LocalStyle { DEFAULT, PRECISE, EXPRESSIVE }
+
+@Serializable
 internal enum class TranslationMode { PAGE, READING, CHAPTER }
 
 internal enum class OcrEngine { ML_KIT, TESSERACT, CLOUD_VISION }
@@ -75,6 +78,7 @@ internal data class TranslationOptions(
     val primary: Provider = Provider.ML_KIT,
     val fallback: Provider? = null,
     val localModel: String = "",
+    val localStyle: LocalStyle = LocalStyle.DEFAULT,
     val servers: Map<Provider, TranslationServer> = emptyMap(),
     val prompt: String = "",
     val ocr: OcrEngine = OcrEngine.ML_KIT,
@@ -96,7 +100,7 @@ internal data class TranslationOptions(
     fun configured(engine: Provider): Boolean {
         val server = config(engine)
         return when {
-            engine == Provider.LOCAL -> LocalModel.entries.any { it.name == localModel }
+            engine == Provider.LOCAL -> LocalModel.validId(localModel)
             engine.customUrl -> server.isValid(requireModel = engine.hasModel)
             engine.needsKey -> server.token.isNotBlank() && server.token.all { it.code in 33..126 } &&
                 (!engine.hasModel || server.model.isNotBlank()) &&

@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.mlkit.nl.translate.TranslateLanguage
 import eu.kanade.tachiyomi.ui.reader.translation.ComicLayout
+import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
 import eu.kanade.tachiyomi.ui.reader.translation.OcrEngine
 import eu.kanade.tachiyomi.ui.reader.translation.Provider
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
@@ -170,6 +171,15 @@ internal fun TranslationEditor(
                 EngineOptions(draft, compact = onStart != null, update = { draft = it }) { engine ->
                     key(engine) {
                         if (engine == Provider.LOCAL) {
+                            Choice(
+                                stringResource(MR.strings.translation_style),
+                                mapOf(
+                                    LocalStyle.DEFAULT to stringResource(MR.strings.label_default),
+                                    LocalStyle.PRECISE to stringResource(MR.strings.translation_precise),
+                                    LocalStyle.EXPRESSIVE to stringResource(MR.strings.translation_expressive),
+                                ),
+                                draft.localStyle,
+                            ) { draft = draft.copy(localStyle = it) }
                             ModelManager(settings.models, draft.localModel) { name ->
                                 draft = draft.copy(localModel = name)
                             }
