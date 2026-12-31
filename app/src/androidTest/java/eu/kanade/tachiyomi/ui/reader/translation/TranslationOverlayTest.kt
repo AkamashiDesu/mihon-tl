@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.TranslationOverlay
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.SimplePagedSettings
+import eu.kanade.tachiyomi.ui.reader.viewer.typeset
 import kotlinx.coroutines.test.runTest
 import mihon.app.di.appGraph
 import org.junit.Assert.assertEquals
@@ -39,6 +40,36 @@ class TranslationOverlayTest {
         canvas.drawRect(15f, 15f, 105f, 40f, black)
         assertEquals(ComicFont.BOLD, bitmap.letteringArea(block).style)
         assertEquals(ComicFont.CONDENSED, bitmap.letteringArea(block.copy(text = "ABCDEFGH")).style)
+    }
+
+    @Test
+    fun verticalColumnUsesClearMiddleOfOvalAndKeepsAllLines() {
+        val bitmap = createBitmap(200, 240)
+        bitmap.eraseColor(Color.BLUE)
+        val canvas = Canvas(bitmap)
+        canvas.drawOval(10f, 5f, 190f, 235f, Paint().apply { color = Color.WHITE })
+        canvas.drawRect(96f, 15f, 104f, 225f, Paint())
+        val original = DialogueBlock("日本語", TextBox(90, 12, 110, 228))
+        val translated = bitmap.letteringArea(original).copy(text = "Unbelievable! Nguyễn… Really?!")
+        val area = checkNotNull(translated.lettering)
+        assertTrue(area.width > 100 && area.height < original.box.height)
+        assertTrue(area.left > 10 && area.right < 190)
+        for (style in ComicFont.entries) {
+            val (layout, _) = translated.typeset(style)
+            assertEquals(translated.text.length, layout.getLineEnd(layout.lineCount - 1))
+            assertTrue((0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 })
+        }
+        val overlay = PageOverlay(200, 240, listOf(translated))
+        TranslationOverlay(overlay, settings, leftFirst = false, strip = false).draw(canvas, 200f, 240f)
+        assertEquals(Color.BLUE, bitmap.getPixel(8, 120))
+        assertEquals(Color.WHITE, bitmap.getPixel(100, 17))
+        assertTrue(
+            (area.left until 90).any { x ->
+                (area.top until area.bottom).any { y ->
+                    bitmap.getPixel(x, y) == Color.BLACK
+                }
+            },
+        )
     }
 
     @Test

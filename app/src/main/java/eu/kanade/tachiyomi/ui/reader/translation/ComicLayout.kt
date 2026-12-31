@@ -41,6 +41,7 @@ internal data class DialogueBlock(
     val box: TextBox,
     val background: Int = -1,
     val style: ComicFont = ComicFont.CONDENSED,
+    val lettering: TextBox? = null,
 )
 
 @Serializable

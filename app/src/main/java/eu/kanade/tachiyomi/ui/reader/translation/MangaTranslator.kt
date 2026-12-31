@@ -247,10 +247,18 @@ internal class MangaTranslator(
             }
             val areas = blocks.map { bitmap.letteringArea(it, valid) }
             return areas.mapIndexedNotNull { index, region ->
-                val overlaps = areas.indices.any { it != index && region.box.intersects(areas[it].box) }
-                val box = if (overlaps) blocks[index].box else region.box
-                val mapped = box.toPage(tile, bitmap.width, bitmap.height)
-                region.copy(box = mapped).takeIf { mapped.width > 0 && mapped.height > 0 }
+                fun overlaps(area: TextBox) = areas.indices.any { other ->
+                    index != other && (
+                        area.intersects(areas[other].box) ||
+                            areas[other].lettering?.intersects(area) == true
+                        )
+                }
+                fun map(area: TextBox) = area.toPage(tile, bitmap.width, bitmap.height)
+                    .takeIf { it.width > 0 && it.height > 0 }
+                val box =
+                    map(if (overlaps(region.box)) blocks[index].box else region.box) ?: return@mapIndexedNotNull null
+                val lettering = region.lettering?.takeUnless(::overlaps)?.let(::map)
+                region.copy(box = box, lettering = lettering)
             }
         } finally {
             bitmap.recycle()

@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.ui.reader.viewer
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.text.LineBreaker
 import android.os.Build
@@ -13,6 +15,7 @@ import androidx.core.graphics.withSave
 import eu.kanade.tachiyomi.ui.reader.translation.ComicFont
 import eu.kanade.tachiyomi.ui.reader.translation.DialogueBlock
 import eu.kanade.tachiyomi.ui.reader.translation.PageOverlay
+import kotlin.math.roundToInt
 
 /** Layout stays in original page pixels. Panning and zooming only change the canvas transform. */
 internal class TranslationOverlay(
@@ -64,58 +67,85 @@ internal class TranslationOverlay(
     }
 
     private fun drawText(canvas: Canvas) {
-        page.regions.forEachIndexed { index, region ->
+        for (region in page.regions) {
             val box = region.box
+            val radius = minOf(box.width, box.height) * 0.12f
+            background.color = region.background
+            canvas.drawRoundRect(
+                box.left.toFloat(),
+                box.top.toFloat(),
+                box.right.toFloat(),
+                box.bottom.toFloat(),
+                radius,
+                radius,
+                background,
+            )
+        }
+        page.regions.forEachIndexed { index, region ->
+            val area = region.lettering ?: region.box
             canvas.withSave {
-                translate(box.left.toFloat(), box.top.toFloat())
-                val width = box.width.toFloat()
-                val height = box.height.toFloat()
+                translate(area.left.toFloat(), area.top.toFloat())
+                val width = area.width.toFloat()
+                val height = area.height.toFloat()
                 if (!clipRect(0f, 0f, width, height)) return@withSave
-                val radius = minOf(width, height) * 0.12f
-                background.color = region.background
-                drawRoundRect(0f, 0f, width, height, radius, radius, background)
-                val layout = lettering[index].value
-                val factor = minOf(1f, height / layout.height, width / layout.width)
-                translate((width - layout.width * factor) / 2, (height - layout.height * factor) / 2)
+                val (layout, bounds) = lettering[index].value
+                val factor = 0.94f * minOf(height / bounds.height(), width / bounds.width())
+                translate(width / 2, height / 2)
                 scale(factor, factor)
+                translate(-bounds.centerX(), -bounds.centerY())
                 layout.draw(this)
             }
         }
     }
 }
 
-private fun DialogueBlock.typeset(font: ComicFont): StaticLayout {
+internal fun DialogueBlock.typeset(font: ComicFont): Pair<StaticLayout, RectF> {
     val selected = if (font == ComicFont.AUTO) style else font
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         color = if (Color.luminance(background) > 0.18f) Color.BLACK else Color.WHITE
         typeface = selected.typeface()
     }
-    val width = maxOf(1, (box.width * 0.94f).toInt())
+    val area = lettering ?: box
+    // Lay out tiny OCR boxes at a higher resolution so rounding never forces a one-pixel font.
+    val resolution = (160f / minOf(area.width, area.height)).coerceIn(1f, 32f)
+    val width = (area.width * resolution).roundToInt()
+    val height = (area.height * resolution).roundToInt()
     fun layout(size: Int): StaticLayout {
         paint.textSize = size.toFloat()
         return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(true)
+            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL)
             .apply {
                 if (Build.VERSION.SDK_INT >= 29) setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
+                if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true)
+                if (Build.VERSION.SDK_INT >= 35) setUseBoundsForWidth(true)
             }
-            .setIncludePad(false)
             .build()
     }
-    var low = 1
-    var high = minOf(width, box.height)
+    var low = 4
+    var high = minOf(width, height)
     while (low < high) {
         val mid = low + (high - low + 1) / 2
         val measured = layout(mid)
-        if (measured.height <= box.height * 0.94f && (0 until measured.lineCount).all {
-                measured.getLineWidth(it) <= width
-            }
-        ) {
+        if (measured.height <= height && (0 until measured.lineCount).all { measured.getLineMax(it) <= width }) {
             low = mid
         } else {
             high = mid - 1
         }
     }
-    return layout(low)
+    val result = layout(low)
+    // Advance widths omit overhanging glyphs. Include their ink and any oversized unbreakable cluster.
+    val bounds = RectF(0f, 0f, width.toFloat(), result.height.toFloat())
+    val ink = Rect()
+    for (line in 0 until result.lineCount) {
+        paint.getTextBounds(text, result.getLineStart(line), result.getLineVisibleEnd(line), ink)
+        val x = result.getLineLeft(line)
+        val baseline = result.getLineBaseline(line)
+        bounds.union(x + ink.left, (baseline + ink.top).toFloat())
+        bounds.union(maxOf(result.getLineRight(line), x + ink.right), (baseline + ink.bottom).toFloat())
+    }
+    return result to bounds
 }
 
 internal fun ComicFont.typeface(): Typeface = when (this) {

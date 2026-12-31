@@ -42,7 +42,8 @@ internal fun Bitmap.letteringArea(block: DialogueBlock, lines: List<DialogueBloc
         area = candidate
     }
     val style = estimateStyle(box, lines, paper)
-    return block.copy(box = area, background = paper, style = style)
+    val lettering = if (box.height > box.width) widerInterior(area, ::matches) else null
+    return block.copy(box = area, background = paper, style = style, lettering = lettering)
 }
 
 // OCR returns line geometry, but no reliable typeface. Bound the scan cost even for large panels.
@@ -66,4 +67,35 @@ private fun Bitmap.estimateStyle(box: TextBox, lines: List<DialogueBlock>, paper
         ink > samples * 0.28 -> ComicFont.BOLD
         else -> ComicFont.REGULAR
     }
+}
+
+// The tips of an oval may touch the original column even when its middle has ample room.
+// Keep the full erasure mask and look for a wider text rectangle in the blank middle.
+private fun Bitmap.widerInterior(mask: TextBox, matches: (Int) -> Boolean): TextBox? {
+    val reach = minOf(mask.height / 2, 512)
+    val left = maxOf(0, mask.left - reach)
+    val right = minOf(width, mask.right + reach)
+    val row = IntArray(right - left)
+    val clear = BooleanArray(row.size) { true }
+    var best = mask
+    fun score(area: TextBox) = area.width.toDouble() * area.height * minOf(1.0, 1.5 * area.width / area.height)
+    for (percent in listOf(56, 70, 84, 100)) {
+        val trim = mask.height * (100 - percent) / 200
+        val top = mask.top + trim
+        val bottom = mask.bottom - trim
+        for (y in top until bottom step maxOf(1, (bottom - top) / 64)) {
+            getPixels(row, 0, row.size, left, y, row.size, 1)
+            for (i in row.indices) {
+                if (clear[i] && (i + left !in mask.left until mask.right)) clear[i] = matches(row[i])
+            }
+        }
+        var start = mask.left
+        var end = mask.right
+        while (start > left && clear[start - left - 1]) start--
+        while (end < right && clear[end - left]) end++
+        val inset = maxOf(1, mask.height / 40)
+        val candidate = TextBox(minOf(mask.left, start + inset), top, maxOf(mask.right, end - inset), bottom)
+        if (score(candidate) > score(best)) best = candidate
+    }
+    return best.takeIf { it != mask }
 }

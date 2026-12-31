@@ -16,6 +16,8 @@ The reader temporarily uses its standard renderer and uncropped paged images dur
 
 Open **Translate → Comic lettering** to preview a font. **Auto** estimates regular, bold or condensed lettering from the original lines and the amount of ink in each bubble. The OCR engines do not reliably report exact font names. Choose sans serif, bold, condensed bold, serif, casual or monospace to override the estimate on every page. Android may substitute a font for characters the chosen face lacks.
 
+For vertical text, InkLingo looks for clear space across the middle of the bubble and wraps the translation there. Dense translations in tiny bubbles may still require zooming or opening the transcript. Previously saved pages keep their original measurements and use condensed bold in Auto. Manual font changes also work on saved pages.
+
 ## Download and translate in advance
 
 | What to prepare | Where to start |
