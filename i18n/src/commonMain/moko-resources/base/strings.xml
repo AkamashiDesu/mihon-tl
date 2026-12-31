@@ -903,6 +903,10 @@
       <!-- About section -->
     <string name="website">Website</string>
     <string name="version">Version</string>
+    <string name="inklingo_preview">InkLingo · Preview 7</string>
+    <string name="whats_new_books">Queue whole novels or selected sections from Novels. You can also translate ahead while reading.</string>
+    <string name="whats_new_fonts">Choose a comic font or let Auto match the weight and proportions of the original lettering.</string>
+    <string name="whats_new_bubbles">Translations now use more of the space in tall speech bubbles and keep long words and accents in view.</string>
     <string name="whats_new">What\'s new</string>
     <string name="licenses">Open source licenses</string>
     <string name="privacy_policy">Privacy policy</string>

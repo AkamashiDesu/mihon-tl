@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- See what changed after an update and revisit the notes in About.
 - Translate up to eight novel paragraphs together and keep the original and translated paragraphs aligned.
 - Open Glossary to review names, places and groups learned for each book and language, or add your own terms.
 - Import text EPUB and TXT books into a Novels shelf, pick up at the last passage, and customize the type and paper color.

@@ -81,6 +81,8 @@ import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsTranslationScreen
+import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
+import eu.kanade.presentation.more.settings.screen.about.releaseId
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadCache
@@ -363,7 +365,12 @@ class MainActivity : BaseActivity() {
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()
                     ShowOnboarding()
-                    ShowDonationCampaign()
+                    val seen by preferences.seenRelease.collectAsState()
+                    if (currentRoute == HomeRoute && seen != releaseId && preferences.shownOnboardingFlow.get()) {
+                        WhatsNewDialog { preferences.seenRelease.set(releaseId) }
+                    } else {
+                        ShowDonationCampaign()
+                    }
                 }
             }
         }
@@ -487,6 +494,7 @@ class MainActivity : BaseActivity() {
 
         LaunchedEffect(Unit) {
             if (!preferences.shownOnboardingFlow.get() && OnboardingRoute !in navigator.routes) {
+                preferences.seenRelease.set(releaseId)
                 navigator.push(OnboardingRoute)
             }
         }

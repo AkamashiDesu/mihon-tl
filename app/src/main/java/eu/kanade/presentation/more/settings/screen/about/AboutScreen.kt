@@ -26,7 +26,6 @@ import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.isFossBuildType
@@ -70,6 +69,8 @@ fun AboutScreen() {
     val backVisibility = LocalBackButtonVisibility.current
     val navigator = LocalNavigator.current
     var isCheckingUpdates by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
+    if (showNotes) WhatsNewDialog { showNotes = false }
     val crashLogUtil = remember { context.appGraph.crashLogUtil }
     val is24HourSystem = rememberIs24HourSystem()
 
@@ -148,13 +149,11 @@ fun AboutScreen() {
                 }
             }
 
-            if (!BuildConfig.DEBUG) {
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.whats_new),
-                        onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
-                    )
-                }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.whats_new),
+                    onPreferenceClick = { showNotes = true },
+                )
             }
 
             item {
