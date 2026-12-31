@@ -29,9 +29,11 @@ internal fun chaptersAhead(
 
 internal enum class BatchPause { USER, DOWNLOAD, SETTINGS, CHAPTER, ENGINE, STORAGE }
 
+internal typealias TranslationBatch = Batch<BatchChapter>
+
 @Serializable
-internal data class TranslationBatch(
-    val pending: List<BatchChapter> = emptyList(),
+internal data class Batch<T>(
+    val pending: List<T> = emptyList(),
     val profile: String = "",
     val completed: Int = 0,
     val paused: BatchPause? = null,
@@ -47,11 +49,11 @@ internal data class TranslationBatch(
         return (100 * (completed + fraction) / (completed + pending.size)).toInt().coerceAtMost(99)
     }
 
-    fun append(chapters: List<BatchChapter>, key: String): TranslationBatch {
-        if (chapters.isEmpty()) return this
-        if (pending.isEmpty()) return TranslationBatch(chapters.distinct(), key)
+    fun append(items: List<T>, key: String): Batch<T> {
+        if (items.isEmpty()) return this
+        if (pending.isEmpty()) return Batch(items.distinct(), key)
         require(profile == key)
-        return copy(pending = (pending + chapters).distinct())
+        return copy(pending = (pending + items).distinct())
     }
 
     fun advance(success: Boolean) = copy(

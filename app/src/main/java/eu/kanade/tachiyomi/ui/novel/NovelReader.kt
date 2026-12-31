@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.tachiyomi.ui.reader.translation.EngineFailure
 import eu.kanade.tachiyomi.ui.reader.translation.Provider
+import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationProblem
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,11 @@ internal enum class ReadingMode { ORIGINAL, TRANSLATED, PARALLEL }
 
 internal class NovelReader(application: Application) : AndroidViewModel(application) {
     private val settings = application.appGraph.translationSettings
-    private val shelf = NovelShelf(application)
+    val queue = application.appGraph.translationQueue.novels
+    private val shelf = queue.shelf
+    private var previousWindow = emptySet<NovelSection>()
+    private var readingAhead = false
+    private var profile = ""
     val voices = VoiceDownloads(application, viewModelScope)
     val preferences = application.getSharedPreferences("novel-reader", 0)
     var books by mutableStateOf<List<Novel>>(emptyList())
@@ -65,6 +70,17 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
 
     init {
         load { books = shelf.books() }
+        viewModelScope.launch {
+            queue.latest.filterNotNull().collect { result ->
+                if (book?.id == result.section.bookId && result.profile == profile) {
+                    glossary = result.glossary
+                    if (section == result.section.index) {
+                        if (translated.isEmpty() && result.saved.isNotEmpty()) mode = ReadingMode.TRANSLATED
+                        translated = result.saved
+                    }
+                }
+            }
+        }
     }
 
     private fun load(action: suspend () -> Unit) {
@@ -90,6 +106,7 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
     }
 
     fun remove(item: Novel) = load {
+        if (queue.jobs.batch.value.pending.any { it.bookId == item.id }) return@load
         shelf.remove(item)
         books = shelf.books()
     }
@@ -101,8 +118,9 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
     fun go(index: Int) {
         val currentBook = book ?: return
         if (index in currentBook.sections.indices) {
+            if (loading) return
             val resume = active
-            stop()
+            cancelRequest()
             load { show(currentBook, index, 0, resume) }
         }
     }
@@ -119,8 +137,10 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         require(text.isNotEmpty())
         val defaults = settings.options.filterNotNull().first()
         val options = settings.novel.value ?: defaults
-        val (saved, terms) = restore(item, index, options, text)
-        glossary = terms
+        val result = queue.restore(item, index, options, text)
+        profile = result.profile
+        val saved = result.saved
+        glossary = result.glossary
         book = item
         section = index
         lines = text
@@ -133,18 +153,22 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         if (resume) translate(options)
     }
 
-    private suspend fun restore(
-        item: Novel,
-        index: Int,
-        options: TranslationOptions,
-        text: List<String>,
-    ) = withContext(Dispatchers.IO) {
-        val profile = options.novelProfile()
-        val stored = shelf.cached(item, index, profile)
-        val terms = shelf.glossary(item, options.target)
-        val saved = terms.review(text, stored, options.prompt)
-        if (saved != stored) shelf.save(item, index, profile, saved)
-        saved to terms
+    fun enqueue(items: List<NovelSection>, options: TranslationOptions) {
+        val currentBook = book
+        if (currentBook != null) {
+            stop()
+            load {
+                val result = queue.restore(currentBook, section, options, lines)
+                profile = result.profile
+                glossary = result.glossary
+                translated = result.saved
+                target = options.target
+                if (NovelSection(currentBook.id, section) in items) mode = ReadingMode.TRANSLATED
+                queue.jobs.enqueue(items, options)
+            }
+        } else {
+            queue.jobs.enqueue(items, options)
+        }
     }
 
     fun updateGlossary(changes: NovelGlossary) {
@@ -152,12 +176,12 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         val options = settings.novel.value ?: settings.options.value ?: return
         if (loading || changes == glossary || target != options.target) return
         val resume = active
-        stop()
+        cancelRequest()
         load {
-            shelf.saveGlossary(item, target, changes)
-            glossary = changes
-            val (saved, _) = restore(item, section, options, lines)
-            translated = saved
+            queue.editGlossary(item, target, glossary, changes)
+            val result = queue.restore(item, section, options, lines)
+            glossary = result.glossary
+            translated = result.saved
             if (resume) translate(options)
         }
     }
@@ -171,6 +195,12 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
     }
 
     fun stop() {
+        previousWindow = emptySet()
+        readingAhead = false
+        cancelRequest()
+    }
+
+    private fun cancelRequest() {
         job?.cancel()
         job = null
         active = false
@@ -187,7 +217,15 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         val item = book ?: return
         val chapter = section
         val text = lines
-        stop()
+        cancelRequest()
+        val nextProfile = options.novelProfile()
+        if (profile != nextProfile) previousWindow = emptySet()
+        profile = nextProfile
+        readingAhead = options.mode == TranslationMode.READING && options.ahead > 0
+        val window = item.sectionsAhead(chapter, if (readingAhead) options.ahead else 0)
+        val additions = window.filterNot(previousWindow::contains)
+        if (additions.isNotEmpty()) queue.jobs.enqueue(additions, options)
+        previousWindow = window.toSet()
         if (target != options.target) glossary = NovelGlossary()
         target = options.target
         if (mode == ReadingMode.ORIGINAL) mode = ReadingMode.TRANSLATED
@@ -196,41 +234,13 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         busy = true
         job = viewModelScope.launch {
             try {
-                val profile = options.novelProfile()
-                val (saved, terms) = restore(item, chapter, options, text)
-                translated = saved
-                glossary = terms
-                if (translated.size == text.size) return@launch
-                val source = if (options.source == "auto") {
-                    novelLanguage(item.language, text.take(10).joinToString(" ").take(1000))
-                } else {
-                    options.source
-                }
-                language = source
-                NovelTranslator(settings, options, source).use { translator ->
-                    while (translated.size < text.size) {
-                        currentCoroutineContext().ensureActive()
-                        val index = nextPassage(text.size, current, options.mode, translated.keys)
-                        if (index == null) {
-                            busy = false
-                            position.first { nextPassage(text.size, it, options.mode, translated.keys) != null }
-                            continue
-                        }
-                        busy = true
-                        val group = nextGroup(text, index, current, options, translated.keys)
-                        val (engine, results) = withContext(Dispatchers.IO) { translator.translate(group, glossary) }
-                        if (engine != options.primary) fallback = engine
-                        val updated = translated + results.indices.associate { index + it to results[it] }
-                        val learned = withContext(Dispatchers.IO) {
-                            val changes = results.indices.fold(glossary) { termsSoFar, offset ->
-                                termsSoFar.learn(group[offset], results[offset])
-                            }
-                            if (changes !== glossary) shelf.saveGlossary(item, options.target, changes)
-                            shelf.save(item, chapter, profile, updated)
-                            changes
-                        }
-                        glossary = learned
-                        translated = updated
+                queue.translate(item, chapter, options, text, position) { result ->
+                    withContext(Dispatchers.Main) {
+                        translated = result.saved
+                        glossary = result.glossary
+                        language = result.language
+                        busy = !result.waiting
+                        fallback = result.fallback
                     }
                 }
             } catch (e: CancellationException) {
@@ -241,7 +251,7 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) {
                     busy = false
-                    active = false
+                    active = readingAhead && problem == null
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.mlkit.nl.translate.TranslateLanguage
+import eu.kanade.tachiyomi.ui.novel.novelProfile
 import eu.kanade.tachiyomi.ui.reader.translation.ComicFont
 import eu.kanade.tachiyomi.ui.reader.translation.ComicLayout
 import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
@@ -96,13 +98,20 @@ internal fun TranslationDialog(
     onDismiss: () -> Unit,
     batchSize: Int? = null,
     novel: Boolean = false,
+    onSelectSections: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.imePadding().padding(12.dp).widthIn(max = 560.dp).fillMaxHeight(0.91f),
         ) {
-            TranslationEditor(onDismiss = onDismiss, onStart = onStart, batchSize = batchSize, novel = novel)
+            TranslationEditor(
+                onDismiss = onDismiss,
+                onStart = onStart,
+                batchSize = batchSize,
+                novel = novel,
+                onSelectSections = onSelectSections,
+            )
         }
     }
 }
@@ -114,12 +123,15 @@ internal fun TranslationEditor(
     onStart: ((TranslationOptions) -> Unit)? = null,
     batchSize: Int? = null,
     novel: Boolean = false,
+    onSelectSections: (() -> Unit)? = null,
 ) {
     val settings = LocalContext.current.appGraph.translationSettings
     val saved by settings.options.collectAsState()
-    val batch by LocalContext.current.appGraph.translationQueue.batch.collectAsState()
+    val queues = LocalContext.current.appGraph.translationQueue
+    val jobs = if (novel) queues.novels.jobs else queues.chapters
+    val batch by jobs.batch.collectAsState()
     val bookOptions by settings.novel.collectAsState()
-    val initial = if (novel) bookOptions ?: saved?.copy(mode = TranslationMode.READING) else saved
+    val initial = if (novel) bookOptions ?: saved?.copy(mode = TranslationMode.READING, ahead = 0) else saved
     if (initial == null) {
         CircularProgressIndicator()
         return
@@ -134,8 +146,9 @@ internal fun TranslationEditor(
     var manage by remember { mutableStateOf(false) }
     val selected = models.installed.find { it.name == draft.localModel }
     val missing = engines.firstOrNull { !draft.configured(it) }
+    val profile = remember(draft, novel) { if (novel) draft.novelProfile() else draft.profile() }
     val error = when {
-        !novel && batch.pending.isNotEmpty() && batch.profile != remember(draft) { draft.profile() } ->
+        batch.pending.isNotEmpty() && batch.profile != profile ->
             stringResource(MR.strings.translation_queue_settings)
         draft.source == draft.target -> stringResource(MR.strings.translation_same)
         !novel && draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
@@ -154,7 +167,10 @@ internal fun TranslationEditor(
                 if (batchSize == null) {
                     stringResource(MR.strings.action_translate)
                 } else {
-                    stringResource(MR.strings.translation_queue_title, batchSize)
+                    stringResource(
+                        if (novel) MR.strings.novel_queue_title else MR.strings.translation_queue_title,
+                        batchSize,
+                    )
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 20.dp, top = 16.dp),
@@ -164,19 +180,36 @@ internal fun TranslationEditor(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!novel) TranslationQueueCard(showStorage = onStart == null)
+            if (onSelectSections != null) {
+                FilledTonalButton(onClick = onSelectSections, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(MR.strings.novel_queue_sections))
+                }
+            }
+            TranslationQueueCard(showStorage = onStart == null, novel = novel)
             SelectionCard {
-                if (batchSize != null) Note(stringResource(MR.strings.translation_queue_info))
+                if (batchSize != null) {
+                    Note(stringResource(if (novel) MR.strings.novel_queue_info else MR.strings.translation_queue_info))
+                }
                 LanguageOptions(draft, batchSize == null && !novel) { draft = it }
                 if (novel) {
-                    Choice(
-                        stringResource(MR.strings.translation_mode),
-                        mapOf(
-                            TranslationMode.READING to stringResource(MR.strings.novel_ahead),
-                            TranslationMode.CHAPTER to stringResource(MR.strings.novel_section),
-                        ),
-                        draft.mode,
-                    ) { draft = draft.copy(mode = it) }
+                    if (batchSize == null) {
+                        Choice(
+                            stringResource(MR.strings.translation_mode),
+                            mapOf(
+                                TranslationMode.READING to stringResource(MR.strings.novel_ahead),
+                                TranslationMode.CHAPTER to stringResource(MR.strings.novel_section),
+                            ),
+                            draft.mode,
+                        ) { draft = draft.copy(mode = it) }
+                        if (draft.mode == TranslationMode.READING) {
+                            val choices = mapOf(0 to stringResource(MR.strings.disabled)) +
+                                listOf(1, 3, 5, 10, 20, 50).associateWith { it.toString() }
+                            Choice(stringResource(MR.strings.novel_queue_ahead), choices, draft.ahead) {
+                                draft = draft.copy(ahead = it)
+                            }
+                            if (draft.ahead > 0) Note(stringResource(MR.strings.novel_queue_info))
+                        }
+                    }
                     Choice(
                         stringResource(MR.strings.novel_batch_size),
                         listOf(1, 2, 3, 4, 6, 8).associateWith { it.toString() },

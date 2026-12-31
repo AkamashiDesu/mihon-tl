@@ -7,9 +7,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import mihon.app.di.appGraph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +69,31 @@ class NovelReaderTest {
                 val saved = shelf.cached(book, 1, options.novelProfile())
                 assertEquals("A new path opened.", saved[1])
                 reader.close()
+                val settings = context.appGraph.translationSettings
+                val previous = settings.novel.value ?: TranslationOptions()
+                try {
+                    assertTrue(settings.save(options, forNovel = true))
+                    val queue = reader.queue.jobs
+                    val chapters = book.sections.indices.map { NovelSection(book.id, it) }
+                    reader.enqueue(chapters + chapters, options)
+                    val finished = withTimeout(3.minutes) {
+                        queue.batch.first { it.paused != null || (it.pending.isEmpty() && it.completed == 2) }
+                    }
+                    assertEquals(finished.toString(), null, finished.paused)
+                    assertEquals(100, finished.percent(null))
+                    for (index in book.sections.indices) {
+                        val lines = shelf.lines(book, index)
+                        val cached = shelf.cached(book, index, options.novelProfile())
+                        assertEquals(lines, cached.toSortedMap().values.toList())
+                    }
+                    reader.open(book)
+                    settle()
+                    assertEquals(1, reader.current)
+                    assertEquals(reader.lines.size, reader.translated.size)
+                    reader.close()
+                } finally {
+                    assertTrue(settings.save(previous, forNovel = true))
+                }
                 reader.remove(book)
                 settle()
                 assertTrue(reader.books.none { it.id == book.id })

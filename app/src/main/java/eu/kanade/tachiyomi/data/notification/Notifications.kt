@@ -40,6 +40,8 @@ object Notifications {
     const val ID_TRANSLATION_PROGRESS = -204
     const val ID_TRANSLATION_READER = -205
     const val ID_TRANSLATION_RESULT = -206
+    const val ID_NOVEL_PROGRESS = -207
+    const val ID_NOVEL_RESULT = -208
     const val ID_DOWNLOAD_CHAPTER_PAUSED = -203
     const val CHANNEL_DOWNLOADER_ERROR = "downloader_error_channel"
     const val ID_DOWNLOAD_CHAPTER_ERROR = -202

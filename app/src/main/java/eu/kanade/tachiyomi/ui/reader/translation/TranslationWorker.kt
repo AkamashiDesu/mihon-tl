@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.work.CoroutineWorker
@@ -8,6 +10,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.ui.novel.NovelActivity
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
@@ -43,17 +46,37 @@ internal fun Context.readerNotification(state: TranslationState) =
     }.build()
 
 class TranslationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val queue get() = applicationContext.appGraph.translationQueue
+    private val novel = inputData.getBoolean("novel", false)
+    private val queue: BatchQueue<*> get() {
+        val queues = applicationContext.appGraph.translationQueue
+        return if (novel) queues.novels.jobs else queues.chapters
+    }
+    private val progressId = if (novel) Notifications.ID_NOVEL_PROGRESS else Notifications.ID_TRANSLATION_PROGRESS
+    private val resultId = if (novel) Notifications.ID_NOVEL_RESULT else Notifications.ID_TRANSLATION_RESULT
 
-    private fun notification(batch: TranslationBatch, progress: BatchProgress?, finished: Boolean = false) =
+    private fun openQueue() = if (novel) {
+        PendingIntent.getActivity(
+            applicationContext,
+            0,
+            Intent(applicationContext, NovelActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    } else {
+        NotificationHandler.openTranslationQueue(applicationContext)
+    }
+
+    private fun notification(batch: Batch<*>, progress: BatchProgress?, finished: Boolean = false) =
         applicationContext.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
             val title = when {
+                !finished && novel -> R.string.novel_queue
                 !finished -> R.string.translation_queue
                 batch.paused != null -> R.string.translation_queue_attention
                 else -> R.string.translation_queue_complete
             }
             setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_translate)
-            setContentIntent(NotificationHandler.openTranslationQueue(applicationContext))
+            setContentIntent(openQueue())
             setContentTitle(applicationContext.getString(title))
             setContentText(
                 applicationContext.getString(R.string.translation_queue_count, batch.completed, batch.pending.size),
@@ -62,9 +85,15 @@ class TranslationWorker(context: Context, params: WorkerParameters) : CoroutineW
                 setProgress(100, batch.percent(progress), batch.pending.isEmpty())
                 setSubText(
                     if (progress != null && progress.total > 0) {
-                        applicationContext.getString(R.string.translation_queue_pages, progress.page, progress.total)
+                        applicationContext.getString(
+                            if (novel) R.string.novel_translated else R.string.translation_queue_pages,
+                            progress.page,
+                            progress.total,
+                        )
                     } else {
-                        applicationContext.getString(R.string.translation_queue_download)
+                        applicationContext.getString(
+                            if (novel) R.string.novel_queue else R.string.translation_queue_download,
+                        )
                     },
                 )
             }
@@ -75,7 +104,7 @@ class TranslationWorker(context: Context, params: WorkerParameters) : CoroutineW
         }.build()
 
     override suspend fun getForegroundInfo() = ForegroundInfo(
-        Notifications.ID_TRANSLATION_PROGRESS,
+        progressId,
         notification(queue.batch.value, queue.progress.value),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
     )
@@ -87,8 +116,8 @@ class TranslationWorker(context: Context, params: WorkerParameters) : CoroutineW
                 .conflate()
                 .collect { (batch, progress) ->
                     if (batch.pending.isNotEmpty() && batch.paused == null) {
-                        applicationContext.cancelNotification(Notifications.ID_TRANSLATION_RESULT)
-                        applicationContext.notify(Notifications.ID_TRANSLATION_PROGRESS, notification(batch, progress))
+                        applicationContext.cancelNotification(resultId)
+                        applicationContext.notify(progressId, notification(batch, progress))
                         delay(500)
                     }
                 }
@@ -97,11 +126,11 @@ class TranslationWorker(context: Context, params: WorkerParameters) : CoroutineW
             queue.drain()
         } finally {
             updates.cancelAndJoin()
-            applicationContext.cancelNotification(Notifications.ID_TRANSLATION_PROGRESS)
+            applicationContext.cancelNotification(progressId)
         }
         val batch = queue.batch.value
         if (started && (batch.paused != null || (batch.pending.isEmpty() && batch.completed > 0))) {
-            applicationContext.notify(Notifications.ID_TRANSLATION_RESULT, notification(batch, null, finished = true))
+            applicationContext.notify(resultId, notification(batch, null, finished = true))
         }
         Result.success()
     }

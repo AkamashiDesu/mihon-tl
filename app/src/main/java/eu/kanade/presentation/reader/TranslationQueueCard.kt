@@ -105,16 +105,18 @@ internal fun TranslationQueueBanner(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun TranslationQueueCard(showStorage: Boolean) {
+internal fun TranslationQueueCard(showStorage: Boolean, novel: Boolean = false) {
     val context = LocalContext.current
-    val queue = context.appGraph.translationQueue
+    val queues = context.appGraph.translationQueue
+    val queue = if (novel) queues.novels.jobs else queues.chapters
     val batch by queue.batch.collectAsState()
     val progress by queue.progress.collectAsState()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     if (batch.pending.isEmpty() && !showStorage) return
     SelectionCard {
-        Text(stringResource(MR.strings.translation_queue), style = MaterialTheme.typography.titleMedium)
+        val title = if (novel) MR.strings.novel_queue else MR.strings.translation_queue
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
         Note(stringResource(MR.strings.translation_queue_count, batch.completed, batch.pending.size))
         if (batch.pending.isNotEmpty()) {
             LinearProgressIndicator(
@@ -128,7 +130,8 @@ internal fun TranslationQueueCard(showStorage: Boolean) {
                         progress = { item.page.toFloat() / item.total },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Note(stringResource(MR.strings.translation_queue_pages, item.page, item.total))
+                    val label = if (novel) MR.strings.novel_translated else MR.strings.translation_queue_pages
+                    Note(stringResource(label, item.page, item.total))
                 } else {
                     Note(stringResource(MR.strings.translation_queue_download))
                 }
@@ -138,7 +141,7 @@ internal fun TranslationQueueCard(showStorage: Boolean) {
                 BatchPause.SETTINGS -> MR.strings.translation_queue_settings
                 BatchPause.DOWNLOAD -> MR.strings.translation_queue_download_failed
                 BatchPause.ENGINE -> batch.problem.failureLabel
-                BatchPause.CHAPTER -> MR.strings.translation_queue_failed
+                BatchPause.CHAPTER -> if (novel) MR.strings.novel_queue_failed else MR.strings.translation_queue_failed
                 BatchPause.STORAGE -> MR.strings.translation_queue_storage
                 null -> null
             }
@@ -148,7 +151,8 @@ internal fun TranslationQueueCard(showStorage: Boolean) {
                     TextButton(onClick = queue::pause) { Text(stringResource(MR.strings.action_pause)) }
                 } else {
                     TextButton(onClick = queue::resume) { Text(stringResource(MR.strings.action_resume)) }
-                    TextButton(onClick = queue::skip) { Text(stringResource(MR.strings.translation_queue_skip)) }
+                    val skip = if (novel) MR.strings.novel_queue_skip else MR.strings.translation_queue_skip
+                    TextButton(onClick = queue::skip) { Text(stringResource(skip)) }
                 }
                 TextButton(onClick = queue::cancel) { Text(stringResource(MR.strings.action_cancel_all)) }
             }
@@ -164,7 +168,7 @@ internal fun TranslationQueueCard(showStorage: Boolean) {
                 TextButton(onClick = {
                     confirm = false
                     scope.launch {
-                        if (queue.store.clear()) {
+                        if (queues.store.clear()) {
                             context.toast(MR.strings.translation_queue_cleared)
                         } else {
                             context.toast(MR.strings.translation_save_failed)

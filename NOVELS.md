@@ -17,6 +17,16 @@ Tap **Translate** to choose languages, a primary engine and an optional fallback
 - **Entire section** starts from your reading position and then finishes any missing earlier passages. Keep the section open. **Stop** keeps completed work.
 - **Original**, **Translated** and **Bilingual** switch views instantly. Pending passages still show the original text. Reopening a book restores completed passages for your saved translation settings. A different language, model, style or prompt creates a separate translation.
 
+### Translate in the background
+
+- From **Novels → Translate**, select one or more books. InkLingo processes each book in turn, following the order of its sections.
+- In the reader, open **Translate → Translate book or select sections**. Check individual sections or tap **Select all** for the whole book. Confirm the section count, languages and provider before tapping **Add to queue**.
+- For a rolling window, use **Translate → As I read → Queue upcoming sections**. Choose 1, 3, 5, 10, 20 or 50. The default is off. The current section still follows your reading position. Later sections are prepared in full.
+
+Return to **Novels** or tap the queue percentage in the reader to pause, resume, skip a failed section or cancel remaining work. Closing the book or stopping live translation stops adding upcoming sections. Already queued sections continue in the background. Allow notifications for progress outside the app. Online translation may incur charges even after you leave the reader.
+
+The queue reuses saved passages, paragraph grouping and the glossary for each book. It leaves your reading position unchanged. Finish or cancel pending work before switching translation profiles or removing a queued book. Pausing or canceling keeps finished passages.
+
 ### Paragraphs per request
 
 Use **Translate → Paragraphs per request** to choose a maximum of 1, 2, 3, 4, 6 or 8. **As I read** controls how far ahead InkLingo works. The paragraph setting controls how much text the engine sees in a single request. For example, a maximum of two can fill the eight-passage window in four requests. The default is one. Try two or three with **Precise** for Qwen3 0.6B. A larger model may improve the prose, but it can also repeat instructions.

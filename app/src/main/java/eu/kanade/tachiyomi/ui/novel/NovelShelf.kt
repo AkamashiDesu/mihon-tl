@@ -35,6 +35,11 @@ internal class NovelShelf(private val context: Context) {
         }
     }
 
+    suspend fun find(id: String) = withContext(Dispatchers.IO) {
+        require(id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' })
+        Json.decodeFromString<Novel>(File(root, "$id/book.json").readText()).also { check(it.id == id) }
+    }
+
     suspend fun books() = withContext(Dispatchers.IO) {
         root.listFiles().orEmpty().filter { it.name.length == 64 }.sortedByDescending { it.lastModified() }
             .mapNotNull { dir ->

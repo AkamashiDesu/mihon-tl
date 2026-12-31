@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import eu.kanade.presentation.reader.Note
 import eu.kanade.presentation.reader.TranslationDialog
+import eu.kanade.presentation.reader.TranslationQueueCard
 import eu.kanade.presentation.reader.engineLabel
 import eu.kanade.presentation.reader.failureLabel
 import eu.kanade.tachiyomi.R
@@ -134,6 +136,9 @@ private fun Header(title: String, back: () -> Unit, actions: @Composable RowScop
 
 @Composable
 private fun Books(reader: NovelReader, back: () -> Unit) {
+    var selecting by remember { mutableStateOf(false) }
+    val batch by reader.queue.jobs.batch.collectAsState()
+    if (selecting) NovelQueuePicker(reader) { selecting = false }
     var remove by remember { mutableStateOf<Novel?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) reader.importBook(it)
@@ -143,6 +148,9 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
     }
     Header(stringResource(MR.strings.novels), back) {
         if (reader.books.isNotEmpty()) {
+            TextButton(onClick = { selecting = true }, enabled = !reader.loading) {
+                Text(stringResource(MR.strings.action_translate))
+            }
             FilledTonalButton(onClick = ::choose, enabled = !reader.loading) {
                 Text(stringResource(MR.strings.novel_import))
             }
@@ -165,6 +173,9 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
         }
     }
     LazyColumn {
+        if (batch.pending.isNotEmpty()) {
+            item { TranslationQueueCard(showStorage = false, novel = true) }
+        }
         items(reader.books, key = { it.id }) { book ->
             Row(
                 modifier = Modifier.fillMaxWidth().clickable(enabled = !reader.loading) { reader.open(book) }
@@ -189,7 +200,10 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
                     val current = reader.location(book)
                     Note(stringResource(MR.strings.novel_section_count, current + 1, book.sections.size))
                 }
-                IconButton(onClick = { remove = book }, enabled = !reader.loading) {
+                IconButton(
+                    onClick = { remove = book },
+                    enabled = !reader.loading && batch.pending.none { it.bookId == book.id },
+                ) {
                     Icon(MaterialSymbols.Rounded.Delete, stringResource(MR.strings.action_remove))
                 }
             }
@@ -213,7 +227,7 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
     }
 }
 
-private enum class Tool { CONTENTS, STYLE, GLOSSARY, TRANSLATE, SPEECH }
+private enum class Tool { CONTENTS, STYLE, GLOSSARY, TRANSLATE, SECTIONS, SPEECH }
 
 @Composable
 private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService?, back: () -> Unit) {
@@ -269,6 +283,18 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
             ) {
                 Icon(MaterialSymbols.Rounded.KeyboardArrowRight, stringResource(MR.strings.action_next_chapter))
             }
+        }
+        val jobs = reader.queue.jobs
+        val batch by jobs.batch.collectAsState()
+        if (batch.pending.isNotEmpty()) {
+            val progress by jobs.progress.collectAsState()
+            val label = if (batch.paused == null) MR.strings.novel_queue else MR.strings.translation_queue_attention
+            Text(
+                stringResource(MR.strings.translation_queue_status, stringResource(label), batch.percent(progress)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { tool = Tool.TRANSLATE }.padding(6.dp),
+            )
         }
         if (reader.translated.isNotEmpty() || reader.active || reader.problem != null) {
             TranslationControls(reader)
@@ -372,7 +398,9 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
             },
             onDismiss = { tool = null },
             novel = true,
+            onSelectSections = { tool = Tool.SECTIONS },
         )
+        Tool.SECTIONS -> NovelQueuePicker(reader, book) { tool = null }
         Tool.SPEECH -> if (speech != null) SpeechDialog(reader, speech) { tool = null }
         null -> Unit
     }

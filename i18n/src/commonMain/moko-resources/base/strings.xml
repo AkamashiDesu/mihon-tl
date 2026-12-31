@@ -559,6 +559,14 @@
     <string name="novel_contents">Contents</string>
     <string name="novel_section_count">Section %1$d of %2$d</string>
     <string name="novel_position">Passage %1$d of %2$d</string>
+    <string name="novel_queue">Novel translation queue</string>
+    <string name="novel_queue_title">Sections to translate · %1$d</string>
+    <string name="novel_queue_books">Translate whole books</string>
+    <string name="novel_queue_sections">Translate book or select sections</string>
+    <string name="novel_queue_skip">Skip section</string>
+    <string name="novel_queue_failed">Could not read this section. Retry or skip it.</string>
+    <string name="novel_queue_ahead">Queue upcoming sections</string>
+    <string name="novel_queue_info">Sections translate one at a time in the background, even after you close the book. Manage the queue in Novels. Online engines may use data and paid credits.</string>
     <string name="novel_ahead">As I read · 8 passages</string>
     <string name="novel_section">Entire section</string>
     <string name="novel_batch_size">Paragraphs per request · maximum</string>

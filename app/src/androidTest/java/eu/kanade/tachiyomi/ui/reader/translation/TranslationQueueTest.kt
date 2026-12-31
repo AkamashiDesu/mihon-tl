@@ -28,12 +28,12 @@ class TranslationQueueTest {
                 val paused = queue.batch.first { it.paused != null }
                 assertEquals(BatchPause.CHAPTER, paused.paused)
                 assertEquals(listOf(first, second), paused.pending)
-                queue.skip()
+                queue.chapters.skip()
                 val next = queue.batch.first { it.pending.size == 1 && it.paused != null }
                 assertEquals(listOf(second), next.pending)
                 assertEquals(0, next.completed)
             } finally {
-                queue.cancel()
+                queue.chapters.cancel()
                 queue.batch.first { it.pending.isEmpty() }
             }
         }
