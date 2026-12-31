@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 
 internal class NovelShelf(private val context: Context) {
@@ -99,6 +100,29 @@ internal class NovelShelf(private val context: Context) {
 
     suspend fun lines(book: Novel, section: Int) = withContext(Dispatchers.IO) {
         File(folder(book), "$section.txt").readLines()
+    }
+
+    private fun glossaryFile(book: Novel, language: String): AtomicFile {
+        require(language.isNotBlank() && language.all { it.isLetterOrDigit() || it == '-' })
+        return AtomicFile(File(folder(book), "terms-$language.json"))
+    }
+
+    suspend fun glossary(book: Novel, language: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            try {
+                Json.decodeFromString<NovelGlossary>(glossaryFile(book, language).readFully().decodeToString())
+            } catch (_: FileNotFoundException) {
+                NovelGlossary()
+            }
+        }
+    }
+
+    suspend fun saveGlossary(book: Novel, language: String, glossary: NovelGlossary) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (folder(book).exists()) {
+                glossaryFile(book, language).writeBytes(Json.encodeToString(glossary).encodeToByteArray())
+            }
+        }
     }
 
     private fun cache(book: Novel, section: Int, profile: String) =

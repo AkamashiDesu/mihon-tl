@@ -45,6 +45,8 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
     var mode by mutableStateOf(ReadingMode.ORIGINAL)
     var translated by mutableStateOf<Map<Int, String>>(emptyMap())
         private set
+    var glossary by mutableStateOf(NovelGlossary())
+        private set
     var busy by mutableStateOf(false)
         private set
     var active by mutableStateOf(false)
@@ -117,7 +119,8 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         require(text.isNotEmpty())
         val defaults = settings.options.filterNotNull().first()
         val options = settings.novel.value ?: defaults
-        val saved = shelf.cached(item, index, options.novelProfile())
+        val (saved, terms) = restore(item, index, options, text)
+        glossary = terms
         book = item
         section = index
         lines = text
@@ -130,8 +133,38 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         if (resume) translate(options)
     }
 
+    private suspend fun restore(
+        item: Novel,
+        index: Int,
+        options: TranslationOptions,
+        text: List<String>,
+    ) = withContext(Dispatchers.IO) {
+        val profile = options.novelProfile()
+        val stored = shelf.cached(item, index, profile)
+        val terms = shelf.glossary(item, options.target)
+        val saved = terms.review(text, stored, options.prompt)
+        if (saved != stored) shelf.save(item, index, profile, saved)
+        saved to terms
+    }
+
+    fun updateGlossary(changes: NovelGlossary) {
+        val item = book ?: return
+        val options = settings.novel.value ?: settings.options.value ?: return
+        if (loading || changes == glossary || target != options.target) return
+        val resume = active
+        stop()
+        load {
+            shelf.saveGlossary(item, target, changes)
+            glossary = changes
+            val (saved, _) = restore(item, section, options, lines)
+            translated = saved
+            if (resume) translate(options)
+        }
+    }
+
     fun close() {
         stop()
+        glossary = NovelGlossary()
         book = null
         lines = emptyList()
         translated = emptyMap()
@@ -155,6 +188,7 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         val chapter = section
         val text = lines
         stop()
+        if (target != options.target) glossary = NovelGlossary()
         target = options.target
         if (mode == ReadingMode.ORIGINAL) mode = ReadingMode.TRANSLATED
         translated = emptyMap()
@@ -163,7 +197,9 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         job = viewModelScope.launch {
             try {
                 val profile = options.novelProfile()
-                translated = shelf.cached(item, chapter, profile)
+                val (saved, terms) = restore(item, chapter, options, text)
+                translated = saved
+                glossary = terms
                 if (translated.size == text.size) return@launch
                 val source = if (options.source == "auto") {
                     novelLanguage(item.language, text.take(10).joinToString(" ").take(1000))
@@ -181,10 +217,19 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
                             continue
                         }
                         busy = true
-                        val (engine, result) = withContext(Dispatchers.IO) { translator.translate(text[index]) }
+                        val group = nextGroup(text, index, current, options, translated.keys)
+                        val (engine, results) = withContext(Dispatchers.IO) { translator.translate(group, glossary) }
                         if (engine != options.primary) fallback = engine
-                        val updated = translated + (index to result)
-                        shelf.save(item, chapter, profile, updated)
+                        val updated = translated + results.indices.associate { index + it to results[it] }
+                        val learned = withContext(Dispatchers.IO) {
+                            val changes = results.indices.fold(glossary) { termsSoFar, offset ->
+                                termsSoFar.learn(group[offset], results[offset])
+                            }
+                            if (changes !== glossary) shelf.saveGlossary(item, options.target, changes)
+                            shelf.save(item, chapter, profile, updated)
+                            changes
+                        }
+                        glossary = learned
                         translated = updated
                     }
                 }

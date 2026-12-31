@@ -17,7 +17,24 @@ Tap **Translate** to choose languages, a primary engine and an optional fallback
 - **Entire section** starts from your reading position and then finishes any missing earlier passages. Keep the section open. **Stop** keeps completed work.
 - **Original**, **Translated** and **Bilingual** switch views instantly. Pending passages still show the original text. Reopening a book restores completed passages for your saved translation settings. A different language, model, style or prompt creates a separate translation.
 
+### Paragraphs per request
+
+Use **Translate → Paragraphs per request** to choose a maximum of 1, 2, 3, 4, 6 or 8. **As I read** controls how far ahead InkLingo works. The paragraph setting controls how much text the engine sees in a single request. For example, a maximum of two can fill the eight-passage window in four requests. The default is one. Try two or three with **Precise** for Qwen3 0.6B. A larger model may improve the prose, but it can also repeat instructions.
+
+Groups stop at already translated passages, the end of the section, or the engine’s input limit. Long paragraphs can take more than one passage. If the response loses or rearranges labels, InkLingo retries one passage and uses individual requests for that engine for the rest of the translation session. Changing the group size keeps previous work.
+
+Novel AI instructions travel separately from the text. InkLingo checks incoming and saved translations for echoed instructions and model control tags. If you see text from an older preview, reopen the book and tap **Translate** to fill in rejected passages. A failed single passage can be retried without extra instructions, using Precise sampling for local AI. Your selected fallback can also run. These safeguards cannot detect every paraphrase or mistranslation.
+
 A local engine keeps prose on the device. Online engines and online fallbacks receive the passages they translate and may bill for use. Choose an explicit source language for mixed-language books or if detection gets it wrong.
+
+## Glossary
+
+Open **Glossary** at the top of a section. Each book has a separate list for each translation language. Choose the target under **Translate** first. Search in either language, tap a term to correct or remove it, or use **Add** to enter the original spelling and preferred translation.
+
+- **Learn terms as I read** is on by default. It compares each new passage with its translation on the device, without extra AI requests. It looks for capitalized names, Chinese surnames and place cues, Japanese honorifics, and other patterns. It skips ambiguous pairs when possible. It can miss names or guess incorrectly, particularly in languages without capitalization. Review entries marked **Automatically added**.
+- Turning learning off keeps saved terms active. Manual choices take priority. Removed terms stay excluded from learning until you add them back.
+- The reader checks each request for matching terms. Matches are case-sensitive and the longest matching name wins. InkLingo substitutes short codes and restores your preferred spelling after translation. If codes go missing, it translates the surrounding text separately. That can affect grammar. If a saved passage conflicts with a glossary spelling, the original reappears until you translate it again.
+- Terms are stored with the imported book. Removing the book removes its glossary.
 
 ## Read aloud
 

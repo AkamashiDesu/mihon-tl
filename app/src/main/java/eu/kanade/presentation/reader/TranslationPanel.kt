@@ -202,6 +202,7 @@ internal val TranslationProblem?.failureLabel get() = when (this) {
     TranslationProblem.LIMIT -> MR.strings.translation_error_limit
     TranslationProblem.NETWORK -> MR.strings.translation_error_network
     TranslationProblem.MODEL -> MR.strings.translation_error_model
+    TranslationProblem.RESPONSE -> MR.strings.novel_bad_reply
     TranslationProblem.LANGUAGE -> MR.strings.translation_error_language
     else -> MR.strings.translation_engine_error
 }

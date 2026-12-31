@@ -31,7 +31,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.InputStream
 
-internal enum class TranslationProblem { KEY, LIMIT, NETWORK, MODEL, ENGINE, LANGUAGE, OCR_MODEL, OCR_SERVICE }
+internal enum class TranslationProblem {
+    KEY,
+    LIMIT,
+    NETWORK,
+    MODEL,
+    ENGINE,
+    RESPONSE,
+    LANGUAGE,
+    OCR_MODEL,
+    OCR_SERVICE,
+}
 
 internal class EngineFailure(val reason: TranslationProblem) : Exception()
 
@@ -60,6 +70,7 @@ internal suspend fun <T> withTranslationProvider(
             currentCoroutineContext().ensureActive()
             if (engine != engines.last()) continue
             val reason = when {
+                e is EngineFailure -> e.reason
                 e is HttpException && e.code in listOf(401, 403) -> TranslationProblem.KEY
                 e is HttpException && e.code == 429 -> TranslationProblem.LIMIT
                 e is IOException -> TranslationProblem.NETWORK

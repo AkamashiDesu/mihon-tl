@@ -7,6 +7,7 @@ import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import eu.kanade.tachiyomi.ui.reader.translation.ComicLayout
 import eu.kanade.tachiyomi.ui.reader.translation.EngineFailure
+import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
 import eu.kanade.tachiyomi.ui.reader.translation.OcrEngine
 import eu.kanade.tachiyomi.ui.reader.translation.Provider
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
@@ -39,6 +40,19 @@ internal fun nextPassage(
         ?: if (mode == TranslationMode.CHAPTER) (0 until from).firstOrNull { it !in ready } else null
 }
 
+internal fun nextGroup(
+    text: List<String>,
+    start: Int,
+    position: Int,
+    options: TranslationOptions,
+    ready: Set<Int>,
+): List<String> {
+    val window = if (options.mode == TranslationMode.CHAPTER) text.size else position + 8
+    val end = minOf(text.size, window, start + options.paragraphs.coerceIn(1, 8))
+    val stop = (start until end).firstOrNull { it in ready } ?: end
+    return text.subList(start, stop)
+}
+
 internal suspend fun novelLanguage(language: String, text: String): String {
     val known = TranslateLanguage.fromLanguageTag(language)
     if (known != null) return known
@@ -53,37 +67,40 @@ internal class NovelTranslator(
     private val source: String,
 ) : Closeable {
     private var offline: Translator? = null
-    private val instruction = instructions(source, options.target, options.prompt, novel = true)
+    private val requests = NovelRequests(options.prompt)
 
-    suspend fun translate(text: String): Pair<Provider, String> {
-        if (source == options.target || text.none(Char::isLetter)) return options.primary to text
+    suspend fun translate(lines: List<String>, glossary: NovelGlossary): Pair<Provider, List<String>> {
+        if (source == options.target) return options.primary to lines
+        if (lines.first().none(Char::isLetter)) return options.primary to lines.take(1)
         return withTranslationProvider(options) { engine ->
-            val result = when (engine) {
-                Provider.ML_KIT -> {
-                    val translator = offline ?: Translation.getClient(
-                        TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(options.target).build(),
-                    ).also {
-                        offline = it
-                        it.downloadModelIfNeeded().await()
+            requests.translate(engine, lines, glossary) { text, extra, retry ->
+                when (engine) {
+                    Provider.ML_KIT -> {
+                        val translator = offline ?: Translation.getClient(
+                            TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(options.target)
+                                .build(),
+                        ).also {
+                            offline = it
+                            it.downloadModelIfNeeded().await()
+                        }
+                        translator.translate(text).await()
                     }
-                    translator.translate(text).await()
+                    Provider.LOCAL -> settings.models.translate(
+                        options.localModel,
+                        if (retry) LocalStyle.PRECISE else options.localStyle,
+                        listOf(text),
+                        instructions(source, options.target, extra, novel = true),
+                    )
+                    else -> options.config(engine).translate(
+                        listOf(text),
+                        source,
+                        options.target,
+                        engine,
+                        extra,
+                        novel = true,
+                    )
                 }
-                Provider.LOCAL -> settings.models.translate(
-                    options.localModel,
-                    options.localStyle,
-                    listOf(text),
-                    instruction,
-                )
-                else -> options.config(engine).translate(
-                    listOf(text),
-                    source,
-                    options.target,
-                    engine,
-                    options.prompt,
-                    novel = true,
-                )
             }
-            result.trim().also { check(it.isNotEmpty()) }
         }
     }
 

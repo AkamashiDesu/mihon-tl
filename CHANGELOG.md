@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Translate up to eight novel paragraphs together and keep the original and translated paragraphs aligned.
+- Open Glossary to review names, places and groups learned for each book and language, or add your own terms.
 - Import text EPUB and TXT books into a Novels shelf, pick up at the last passage, and customize the type and paper color.
 - Translate as you read or prepare a section. Compare both languages inline and reuse saved translations.
 - Listen to novels with offline Android voices or download one of seven neural voices. Control playback from the reader or notification.
@@ -75,7 +77,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Fixed
-- Send novel text separately from translation instructions to reduce repeated prompts.
+- Keep repeated AI instructions out of novel translations and check previously saved passages when you reopen a book.
 - Fix extension settings showing duplicate entries after the app is restored from the background ([@AntsyLich](https://github.com/AntsyLich))
 - Fix online pages sometimes never loading after jumping away and back while they downloaded ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))
 - Fix online chapters downloading from their first page instead of the page they open on ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))

@@ -174,6 +174,11 @@ internal fun TranslationEditor(
                         ),
                         draft.mode,
                     ) { draft = draft.copy(mode = it) }
+                    Choice(
+                        stringResource(MR.strings.novel_batch_size),
+                        listOf(1, 2, 3, 4, 6, 8).associateWith { it.toString() },
+                        draft.paragraphs,
+                    ) { draft = draft.copy(paragraphs = it) }
                     Note(stringResource(MR.strings.novel_translation_hint))
                 } else {
                     Note(stringResource(MR.strings.translation_overlay_note))

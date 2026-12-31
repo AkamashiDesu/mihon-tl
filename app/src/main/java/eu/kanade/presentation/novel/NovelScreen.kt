@@ -213,7 +213,7 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
     }
 }
 
-private enum class Tool { CONTENTS, STYLE, TRANSLATE, SPEECH }
+private enum class Tool { CONTENTS, STYLE, GLOSSARY, TRANSLATE, SPEECH }
 
 @Composable
 private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService?, back: () -> Unit) {
@@ -242,6 +242,10 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Header(book.title, back) {
+            TextButton(
+                onClick = { tool = Tool.GLOSSARY },
+                enabled = !reader.loading && speaking == null,
+            ) { Text(stringResource(MR.strings.novel_glossary)) }
             TextButton(onClick = { tool = Tool.STYLE }) { Text(stringResource(MR.strings.novel_style)) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -356,6 +360,7 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                 }
             }
         }
+        Tool.GLOSSARY -> NovelGlossaryDialog(reader) { tool = null }
         Tool.STYLE -> ReadingStyleDialog(style, { tool = null }) {
             style = it
             it.save(prefs)

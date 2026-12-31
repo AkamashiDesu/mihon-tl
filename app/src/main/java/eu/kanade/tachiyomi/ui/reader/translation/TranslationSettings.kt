@@ -85,6 +85,7 @@ internal data class TranslationOptions(
     val layout: ComicLayout = ComicLayout.AUTO,
     val highDetail: Boolean = false,
     val visionKey: String = "",
+    val paragraphs: Int = 1,
 ) {
     val ocrLanguage get() = source.takeUnless { it == "auto" } ?: layout.language
     val tesseractModel get() = tessLanguage(ocrLanguage.orEmpty(), layout == ComicLayout.VERTICAL)

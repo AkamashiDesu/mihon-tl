@@ -551,7 +551,16 @@
     <string name="novel_position">Passage %1$d of %2$d</string>
     <string name="novel_ahead">As I read · 8 passages</string>
     <string name="novel_section">Entire section</string>
-    <string name="novel_translation_hint">Start at the visible passage. Finished translations stay on this device. Novel settings are saved separately from comics.</string>
+    <string name="novel_batch_size">Paragraphs per request · maximum</string>
+    <string name="novel_translation_hint">Try 2 or 3 for more context. Long paragraphs use smaller groups. If the engine mixes up paragraphs, InkLingo switches to one at a time for this section. Completed passages are reused.</string>
+    <string name="novel_bad_reply">The model repeated instructions or lost part of the text. Retry with one paragraph, Precise mode or a different engine.</string>
+    <string name="novel_glossary">Glossary</string>
+    <string name="novel_learn">Learn terms as I read</string>
+    <string name="novel_glossary_hint">Learn names, places and groups from translated passages. Tap a term to correct it. Saved terms apply across this book for this language, even when learning is off.</string>
+    <string name="novel_learned">Automatically added</string>
+    <string name="novel_edit_hint">InkLingo will translate passages with a conflicting spelling again the next time you translate. Removed terms will stay out of automatic learning.</string>
+    <string name="novel_duplicate_term">This term already exists. Edit its entry instead.</string>
+    <string name="novel_no_terms">No matching terms. Add a term or translate more text.</string>
     <string name="novel_translated">%1$d of %2$d translated</string>
     <string name="novel_both">Bilingual</string>
     <string name="novel_style">Reading style</string>

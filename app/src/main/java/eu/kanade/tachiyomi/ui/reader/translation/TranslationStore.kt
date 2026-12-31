@@ -15,6 +15,7 @@ internal fun TranslationOptions.profile(): String {
     val output = copy(
         mode = TranslationMode.READING,
         ahead = 0,
+        paragraphs = 1,
         visionKey = "",
         servers = active.filter { it.configurable }.associateWith { config(it).copy(token = "") },
         localStyle = if (Provider.LOCAL in active) localStyle else LocalStyle.DEFAULT,
