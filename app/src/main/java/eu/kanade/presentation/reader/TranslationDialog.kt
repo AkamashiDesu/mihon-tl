@@ -43,10 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.mlkit.nl.translate.TranslateLanguage
+import eu.kanade.tachiyomi.ui.reader.translation.ComicFont
 import eu.kanade.tachiyomi.ui.reader.translation.ComicLayout
 import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
 import eu.kanade.tachiyomi.ui.reader.translation.OcrEngine
@@ -55,6 +57,7 @@ import eu.kanade.tachiyomi.ui.reader.translation.TranslationMode
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationOptions
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationServer
 import eu.kanade.tachiyomi.ui.reader.translation.profile
+import eu.kanade.tachiyomi.ui.reader.viewer.typeface
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -182,6 +185,27 @@ internal fun TranslationEditor(
                     Note(stringResource(MR.strings.novel_translation_hint))
                 } else {
                     Note(stringResource(MR.strings.translation_overlay_note))
+                    Choice(
+                        stringResource(MR.strings.comic_font),
+                        mapOf(
+                            ComicFont.AUTO to stringResource(MR.strings.comic_font_auto),
+                            ComicFont.REGULAR to stringResource(MR.strings.comic_font_regular),
+                            ComicFont.BOLD to stringResource(MR.strings.comic_font_bold),
+                            ComicFont.CONDENSED to stringResource(MR.strings.comic_font_condensed),
+                            ComicFont.SERIF to stringResource(MR.strings.comic_font_serif),
+                            ComicFont.CASUAL to stringResource(MR.strings.comic_font_casual),
+                            ComicFont.MONO to stringResource(MR.strings.comic_font_mono),
+                        ),
+                        draft.comicFont,
+                    ) { draft = draft.copy(comicFont = it) }
+                    if (draft.comicFont == ComicFont.AUTO) {
+                        Note(stringResource(MR.strings.comic_font_hint))
+                    } else {
+                        Text(
+                            stringResource(MR.strings.comic_font_sample),
+                            fontFamily = FontFamily(draft.comicFont.typeface()),
+                        )
+                    }
                 }
             }
             if (!novel) {

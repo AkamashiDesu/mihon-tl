@@ -6,7 +6,7 @@ import androidx.core.graphics.get
 import kotlin.math.abs
 
 // Estimate the paper from the perimeter, where there is less ink. Grow into flat space only.
-internal fun Bitmap.letteringArea(block: DialogueBlock): DialogueBlock {
+internal fun Bitmap.letteringArea(block: DialogueBlock, lines: List<DialogueBlock> = listOf(block)): DialogueBlock {
     val box = block.box
     fun samples(area: TextBox): List<Int> = buildList {
         val dx = maxOf(1, area.width / 24)
@@ -41,5 +41,29 @@ internal fun Bitmap.letteringArea(block: DialogueBlock): DialogueBlock {
         if (border.count(::matches) < border.size * 0.95) break
         area = candidate
     }
-    return block.copy(box = area, background = paper)
+    val style = estimateStyle(box, lines, paper)
+    return block.copy(box = area, background = paper, style = style)
+}
+
+// OCR returns line geometry, but no reliable typeface. Bound the scan cost even for large panels.
+private fun Bitmap.estimateStyle(box: TextBox, lines: List<DialogueBlock>, paper: Int): ComicFont {
+    val light = Color.luminance(paper) > 0.18f
+    var ink = 0
+    var samples = 0
+    for (y in box.top until box.bottom step maxOf(1, box.height / 48)) {
+        for (x in box.left until box.right step maxOf(1, box.width / 48)) {
+            val pixel = this[x, y]
+            val brightness = (Color.red(pixel) + 2 * Color.green(pixel) + Color.blue(pixel)) / 4
+            if (if (light) brightness < 112 else brightness > 160) ink++
+            samples++
+        }
+    }
+    val line = lines.filter { it.box.intersects(box) }.maxByOrNull { it.text.length }
+    val narrow = line != null && line.text.length >= 3 && line.box.width >= line.box.height &&
+        line.box.width < line.text.length * line.box.height * 0.48
+    return when {
+        ink == 0 || narrow -> ComicFont.CONDENSED
+        ink > samples * 0.28 -> ComicFont.BOLD
+        else -> ComicFont.REGULAR
+    }
 }

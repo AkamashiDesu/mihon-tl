@@ -53,6 +53,7 @@ internal class ReaderTranslation(
     private val scope: CoroutineScope,
     private val loadSaved: suspend (ReaderChapter, TranslationOptions?) -> SavedPages = { _, _ -> emptyMap() },
     private val onReading: (ReaderChapter, TranslationOptions) -> Unit = { _, _ -> },
+    private val preferredFont: () -> ComicFont? = { null },
     private val createTranslator: (TranslationOptions) -> PageTranslator,
 ) {
     private val mutableState = MutableStateFlow<TranslationState?>(null)
@@ -72,7 +73,7 @@ internal class ReaderTranslation(
 
     fun overlays(page: ReaderPage) = state.map { current ->
         if (current == null || current.showOriginal || selected?.chapter !== page.chapter) return@map null
-        (results[page.index] as? PageTranslation.Success)?.overlay
+        (results[page.index] as? PageTranslation.Success)?.overlay?.copy(font = preferredFont() ?: options.comicFont)
     }.distinctUntilChanged()
 
     fun toggleOriginal() {

@@ -84,6 +84,7 @@ class TranslationBatchTest {
     fun `cache distinguishes output settings but ignores viewing mode and keys`() {
         val options = TranslationOptions(primary = Provider.DEEPL)
         options.profile() shouldBe options.copy(
+            comicFont = ComicFont.SERIF,
             mode = TranslationMode.CHAPTER,
             ahead = 10,
             visionKey = "private",

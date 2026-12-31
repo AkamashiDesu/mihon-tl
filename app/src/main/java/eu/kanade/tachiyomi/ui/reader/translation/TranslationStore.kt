@@ -16,6 +16,7 @@ internal fun TranslationOptions.profile(): String {
         mode = TranslationMode.READING,
         ahead = 0,
         paragraphs = 1,
+        comicFont = ComicFont.AUTO,
         visionKey = "",
         servers = active.filter { it.configurable }.associateWith { config(it).copy(token = "") },
         localStyle = if (Provider.LOCAL in active) localStyle else LocalStyle.DEFAULT,

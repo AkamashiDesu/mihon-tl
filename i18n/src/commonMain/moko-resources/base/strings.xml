@@ -468,6 +468,16 @@
     <string name="action_translate">Translate</string>
     <string name="translation_source">From</string>
     <string name="translation_target">To</string>
+    <string name="comic_font">Comic lettering</string>
+    <string name="comic_font_auto">Auto · match the original</string>
+    <string name="comic_font_regular">Sans serif</string>
+    <string name="comic_font_bold">Bold</string>
+    <string name="comic_font_condensed">Condensed bold</string>
+    <string name="comic_font_serif">Serif</string>
+    <string name="comic_font_casual">Casual</string>
+    <string name="comic_font_mono">Monospace</string>
+    <string name="comic_font_sample">Wait… did you hear that?!</string>
+    <string name="comic_font_hint">Auto estimates regular, bold or condensed lettering in each new bubble. Previously saved pages use condensed bold. Choose a font to override both.</string>
     <string name="translation_overlay_note">Translations appear over the artwork. Tap the center to see the original, read the transcript or stop.</string>
     <string name="translation_layout">Lettering layout</string>
     <string name="translation_vertical">Vertical manga · right to left</string>

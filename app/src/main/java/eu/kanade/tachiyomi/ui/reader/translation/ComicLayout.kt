@@ -33,11 +33,23 @@ internal data class TextBox(val left: Int, val top: Int, val right: Int, val bot
     }
 }
 
-@Serializable
-internal data class DialogueBlock(val text: String, val box: TextBox, val background: Int = -1)
+internal enum class ComicFont { AUTO, REGULAR, BOLD, CONDENSED, SERIF, CASUAL, MONO }
 
 @Serializable
-internal data class PageOverlay(val width: Int, val height: Int, val regions: List<DialogueBlock>)
+internal data class DialogueBlock(
+    val text: String,
+    val box: TextBox,
+    val background: Int = -1,
+    val style: ComicFont = ComicFont.CONDENSED,
+)
+
+@Serializable
+internal data class PageOverlay(
+    val width: Int,
+    val height: Int,
+    val regions: List<DialogueBlock>,
+    val font: ComicFont = ComicFont.AUTO,
+)
 
 internal fun readingOrder(
     blocks: List<DialogueBlock>,

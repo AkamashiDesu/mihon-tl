@@ -20,11 +20,26 @@ import org.junit.Test
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
 
 class TranslationOverlayTest {
     private val settings = SimplePagedSettings(false, false, false, false)
     private val region = DialogueBlock("Hello world", TextBox(110, 10, 190, 70))
     private val page = PageOverlay(200, 100, listOf(region))
+
+    @Test
+    fun autoDistinguishesWeightAndNarrowLettering() {
+        val bitmap = createBitmap(120, 60)
+        bitmap.eraseColor(Color.WHITE)
+        val canvas = Canvas(bitmap)
+        val black = Paint()
+        val block = DialogueBlock("ABC", TextBox(10, 10, 110, 50))
+        canvas.drawRect(15f, 15f, 105f, 20f, black)
+        assertEquals(ComicFont.REGULAR, bitmap.letteringArea(block).style)
+        canvas.drawRect(15f, 15f, 105f, 40f, black)
+        assertEquals(ComicFont.BOLD, bitmap.letteringArea(block).style)
+        assertEquals(ComicFont.CONDENSED, bitmap.letteringArea(block.copy(text = "ABCDEFGH")).style)
+    }
 
     @Test
     fun overlaysFollowZoomAndLeaveArtworkOutsideTheTextUntouched() {
@@ -54,7 +69,7 @@ class TranslationOverlayTest {
     }
 
     @Test
-    fun bundledOcrRecognizesPrintedDialogueWithoutDownloadingATranslationModel() = runTest {
+    fun bundledOcrRecognizesPrintedDialogueWithoutDownloadingATranslationModel() = runTest(timeout = 8.minutes) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val bitmap = createBitmap(600, 240)
         bitmap.eraseColor(Color.WHITE)

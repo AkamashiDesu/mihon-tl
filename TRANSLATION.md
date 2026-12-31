@@ -12,6 +12,10 @@ Translated dialogue appears over the lettering on the page. Zoom or pan to read 
 
 The reader temporarily uses its standard renderer and uncropped paged images during translation. Stopping translation restores the preferred renderer and border setting. WebGPU filters and paired spreads are unavailable while using the standard renderer.
 
+## Comic lettering
+
+Open **Translate → Comic lettering** to preview a font. **Auto** estimates regular, bold or condensed lettering from the original lines and the amount of ink in each bubble. The OCR engines do not reliably report exact font names. Choose sans serif, bold, condensed bold, serif, casual or monospace to override the estimate on every page. Android may substitute a font for characters the chosen face lacks.
+
 ## Download and translate in advance
 
 | What to prepare | Where to start |

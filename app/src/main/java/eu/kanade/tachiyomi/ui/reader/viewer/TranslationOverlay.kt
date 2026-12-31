@@ -10,6 +10,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.graphics.withSave
+import eu.kanade.tachiyomi.ui.reader.translation.ComicFont
 import eu.kanade.tachiyomi.ui.reader.translation.DialogueBlock
 import eu.kanade.tachiyomi.ui.reader.translation.PageOverlay
 
@@ -21,7 +22,7 @@ internal class TranslationOverlay(
     private val strip: Boolean,
 ) {
     private val background = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val lettering = page.regions.map { region -> lazy { region.typeset() } }
+    private val lettering = page.regions.map { region -> lazy { region.typeset(page.font) } }
 
     fun draw(canvas: Canvas, width: Float, height: Float) = canvas.withSave {
         val w = page.width.toFloat()
@@ -83,10 +84,11 @@ internal class TranslationOverlay(
     }
 }
 
-private fun DialogueBlock.typeset(): StaticLayout {
+private fun DialogueBlock.typeset(font: ComicFont): StaticLayout {
+    val selected = if (font == ComicFont.AUTO) style else font
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (Color.luminance(background) > 0.18f) Color.BLACK else Color.WHITE
-        typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        typeface = selected.typeface()
     }
     val width = maxOf(1, (box.width * 0.94f).toInt())
     fun layout(size: Int): StaticLayout {
@@ -114,4 +116,13 @@ private fun DialogueBlock.typeset(): StaticLayout {
         }
     }
     return layout(low)
+}
+
+internal fun ComicFont.typeface(): Typeface = when (this) {
+    ComicFont.AUTO, ComicFont.CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+    ComicFont.BOLD -> Typeface.DEFAULT_BOLD
+    ComicFont.REGULAR -> Typeface.DEFAULT
+    ComicFont.SERIF -> Typeface.SERIF
+    ComicFont.CASUAL -> Typeface.create("casual", Typeface.NORMAL)
+    ComicFont.MONO -> Typeface.MONOSPACE
 }

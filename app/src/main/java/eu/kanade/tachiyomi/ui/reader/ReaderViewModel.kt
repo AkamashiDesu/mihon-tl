@@ -159,6 +159,7 @@ class ReaderViewModel(
     private var previousWindow = emptySet<BatchChapter>()
     internal val translation = ReaderTranslation(
         scope = viewModelScope,
+        preferredFont = { translationSettings.options.value?.comicFont },
         loadSaved = { book, options ->
             val saved = options ?: translationSettings.options.filterNotNull().first()
             translationQueue.store.load(book, saved.profile())

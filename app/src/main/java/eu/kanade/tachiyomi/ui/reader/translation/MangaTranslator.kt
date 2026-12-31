@@ -245,7 +245,7 @@ internal class MangaTranslator(
             } else {
                 grouped
             }
-            val areas = blocks.map { bitmap.letteringArea(it) }
+            val areas = blocks.map { bitmap.letteringArea(it, valid) }
             return areas.mapIndexedNotNull { index, region ->
                 val overlaps = areas.indices.any { it != index && region.box.intersects(areas[it].box) }
                 val box = if (overlaps) blocks[index].box else region.box

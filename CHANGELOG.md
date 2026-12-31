@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Pick a comic font or let InkLingo estimate the weight and width of the original lettering for each bubble.
 - See what changed after an update and revisit the notes in About.
 - Translate up to eight novel paragraphs together and keep the original and translated paragraphs aligned.
 - Open Glossary to review names, places and groups learned for each book and language, or add your own terms.
