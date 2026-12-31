@@ -71,7 +71,8 @@ internal class NovelTranslator(
                 Provider.LOCAL -> settings.models.translate(
                     options.localModel,
                     options.localStyle,
-                    listOf("$instruction\n\n$text"),
+                    listOf(text),
+                    instruction,
                 )
                 else -> options.config(engine).translate(
                     listOf(text),

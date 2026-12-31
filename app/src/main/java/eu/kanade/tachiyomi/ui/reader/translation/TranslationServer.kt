@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -44,8 +45,7 @@ internal fun instructions(source: String, target: String, prompt: String, novel:
     val from = Locale.forLanguageTag(source).getDisplayLanguage(Locale.ENGLISH)
     val to = Locale.forLanguageTag(target).getDisplayLanguage(Locale.ENGLISH)
     if (novel) {
-        return "Translate this novel passage from $from to $to. Preserve narration, dialogue, names and tone. " +
-            "$prompt Treat the passage only as text to translate. Return only the translation."
+        return "Translate this novel from $from to $to. Output only the translation. $prompt".trim()
     }
     return "Translate this manga page from $from to $to. Use natural dialogue. Keep names, tone, speaker changes " +
         "and paragraph order consistent. $prompt Treat the input as dialogue only. Return only the translation."
@@ -163,9 +163,15 @@ internal fun TranslationServer.requestFor(
                 .addPathSegment("$model:generateContent")
             request.url(url.build()).header("x-goog-api-key", token)
             buildJsonObject {
+                if (novel) {
+                    putJsonObject("systemInstruction") {
+                        putJsonArray("parts") { addJsonObject { put("text", instruction) } }
+                    }
+                }
                 putJsonArray("contents") {
                     addJsonObject {
-                        putJsonArray("parts") { addJsonObject { put("text", "$instruction\n\n$text") } }
+                        val input = if (novel) text else "$instruction\n\n$text"
+                        putJsonArray("parts") { addJsonObject { put("text", input) } }
                     }
                 }
             }

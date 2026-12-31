@@ -210,7 +210,12 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         return engine
     }
 
-    suspend fun translate(id: String, style: LocalStyle, prompts: List<String>): String {
+    suspend fun translate(
+        id: String,
+        style: LocalStyle,
+        prompts: List<String>,
+        instruction: String = "",
+    ): String {
         initialScan.join()
         return inference.withLock {
             val model = storage.value.installed.first { it.name == id }
@@ -218,13 +223,14 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
             idle?.cancel()
             try {
                 val engine = load(model)
+                // SmolLM3 needs its own system flag to return dialogue promptly on LiteRT-LM.
+                val system = if (model.filename.startsWith("SmolLM3-", ignoreCase = true)) {
+                    "/no_think\n$instruction".trim()
+                } else {
+                    instruction
+                }
                 val config = ConversationConfig(
-                    // SmolLM3 needs its own system flag to return dialogue promptly on LiteRT-LM.
-                    systemInstruction = if (model.filename.startsWith("SmolLM3-", ignoreCase = true)) {
-                        Contents.of("/no_think")
-                    } else {
-                        null
-                    },
+                    systemInstruction = system.takeIf(String::isNotBlank)?.let { Contents.of(it) },
                     samplerConfig = when (style) {
                         LocalStyle.DEFAULT -> null
                         LocalStyle.PRECISE -> SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1)
