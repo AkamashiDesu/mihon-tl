@@ -18,7 +18,7 @@ Read comics with translated dialogue over the original lettering. InkLingo is an
 
 ## Download
 
-[Download InkLingo previews](https://github.com/AkamashiDesu/mihon-tl/releases) · [Translation guide](TRANSLATION.md)
+[Download InkLingo previews](https://github.com/AkamashiDesu/mihon-tl/releases) · [Translation guide](TRANSLATION.md) · [Novels and read aloud](NOVELS.md)
 
 *Requires Android 8.0 or higher.*
 
@@ -27,6 +27,7 @@ Read comics with translated dialogue over the original lettering. InkLingo is an
 <div align="left">
 
 * Local reading of content.
+* [Novels](NOVELS.md) with EPUB and TXT import, bilingual reading, and offline narration.
 * [Reader translation](TRANSLATION.md) for one page, as you read, or a whole chapter.
 * A configurable reader with multiple viewers, reading directions and other settings.
 * Tracker support: [MangaBaka](https://mangabaka.org), [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/), and [Hikka](https://hikka.io/) support.

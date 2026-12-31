@@ -251,6 +251,12 @@ dependencies {
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.languageId)
     implementation(libs.liteRtLm)
+    implementation(libs.sherpaOnnx) {
+        artifact {
+            type = "aar"
+            extension = "aar"
+        }
+    }
 
     implementation(libs.kotlinx.datetime)
 

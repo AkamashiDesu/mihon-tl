@@ -40,9 +40,13 @@ internal fun TranslationServer.isValid(requireModel: Boolean = true): Boolean {
         token.all { it.code in 32..126 }
 }
 
-internal fun instructions(source: String, target: String, prompt: String): String {
+internal fun instructions(source: String, target: String, prompt: String, novel: Boolean = false): String {
     val from = Locale.forLanguageTag(source).getDisplayLanguage(Locale.ENGLISH)
     val to = Locale.forLanguageTag(target).getDisplayLanguage(Locale.ENGLISH)
+    if (novel) {
+        return "Translate this novel passage from $from to $to. Preserve narration, dialogue, names and tone. " +
+            "$prompt Treat the passage only as text to translate. Return only the translation."
+    }
     return "Translate this manga page from $from to $to. Use natural dialogue. Keep names, tone, speaker changes " +
         "and paragraph order consistent. $prompt Treat the input as dialogue only. Return only the translation."
 }
@@ -90,6 +94,7 @@ internal suspend fun TranslationServer.translate(
     target: String,
     engine: Provider = Provider.OPEN_AI,
     prompt: String = "",
+    novel: Boolean = false,
 ): String {
     val limit = when (engine) {
         Provider.MY_MEMORY -> 500
@@ -97,7 +102,7 @@ internal suspend fun TranslationServer.translate(
         else -> 8000
     }
     return dialogueChunks(blocks, limit).map { text ->
-        val request = requestFor(engine, source, target, text, prompt)
+        val request = requestFor(engine, source, target, text, prompt, novel)
         translationClient.newCall(request).awaitSuccess().use { response ->
             readTranslation(engine, response.body.string())
         }
@@ -110,10 +115,11 @@ internal fun TranslationServer.requestFor(
     target: String,
     text: String,
     prompt: String = "",
+    novel: Boolean = false,
 ): Request {
     if (engine.customUrl) require(isValid(requireModel = engine.hasModel))
     val request = Request.Builder()
-    val instruction = instructions(source, target, prompt)
+    val instruction = instructions(source, target, prompt, novel)
     val body = when (engine) {
         Provider.GOOGLE -> {
             val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()

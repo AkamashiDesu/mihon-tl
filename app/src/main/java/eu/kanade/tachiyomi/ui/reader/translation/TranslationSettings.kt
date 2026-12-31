@@ -120,37 +120,45 @@ class TranslationSettings(context: Context, @AppCoroutineScope scope: CoroutineS
     internal val ocrDirectory = File(context.noBackupFilesDir, "reader-ocr")
     internal val models by lazy { LocalModels(context, scope) }
 
+    private val novelFile by lazy { AtomicFile(File(context.noBackupFilesDir, "novel-translation")) }
+    private val mutableNovel = MutableStateFlow<TranslationOptions?>(null)
+    internal val novel = mutableNovel.asStateFlow()
+
     init {
         scope.launch(Dispatchers.IO) {
             val language = TranslateLanguage.fromLanguageTag(Locale.getDefault().language) ?: "en"
-            mutableOptions.value = try {
-                val bytes = settingsFile.readFully()
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-                val data = cipher.doFinal(bytes, 12, bytes.size - 12)
-                Json.decodeFromString<TranslationOptions>(data.decodeToString())
-            } catch (_: Exception) {
-                TranslationOptions(target = language)
-            }
+            mutableNovel.value = read(novelFile)
+            mutableOptions.value = read(settingsFile) ?: TranslationOptions(target = language)
         }
     }
 
-    internal suspend fun save(options: TranslationOptions) = withContext(Dispatchers.IO) {
+    private fun read(file: AtomicFile): TranslationOptions? = try {
+        val bytes = file.readFully()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        val data = cipher.doFinal(bytes, 12, bytes.size - 12)
+        Json.decodeFromString<TranslationOptions>(data.decodeToString())
+    } catch (_: Exception) {
+        null
+    }
+
+    internal suspend fun save(options: TranslationOptions, forNovel: Boolean = false) = withContext(Dispatchers.IO) {
+        val file = if (forNovel) novelFile else settingsFile
         lock.withLock {
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, key())
                 val bytes = cipher.doFinal(Json.encodeToString(options).encodeToByteArray())
-                val stream = settingsFile.startWrite()
+                val stream = file.startWrite()
                 try {
                     stream.write(cipher.iv)
                     stream.write(bytes)
-                    settingsFile.finishWrite(stream)
+                    file.finishWrite(stream)
                 } catch (e: Exception) {
-                    settingsFile.failWrite(stream)
+                    file.failWrite(stream)
                     throw e
                 }
-                mutableOptions.value = options
+                if (forNovel) mutableNovel.value = options else mutableOptions.value = options
                 true
             } catch (_: Exception) {
                 false

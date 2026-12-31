@@ -12,6 +12,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Import text EPUB and TXT books into a Novels shelf, pick up at the last passage, and customize the type and paper color.
+- Translate as you read or prepare a section. Compare both languages inline and reuse saved translations.
+- Listen to novels with offline Android voices or download one of seven neural voices. Control playback from the reader or notification.
 - Browse Hugging Face for local AI models, choose from seven featured downloads and adjust how much translations vary.
 - Translate directly from the reader, comic and library toolbars. Track progress in the reader, library and Android notifications.
 - Download and translate upcoming chapters as you read, or queue selected chapters, whole comics and multiple library titles for offline reading.

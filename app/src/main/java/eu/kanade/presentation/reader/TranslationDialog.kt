@@ -92,13 +92,14 @@ internal fun TranslationDialog(
     onStart: (TranslationOptions) -> Unit,
     onDismiss: () -> Unit,
     batchSize: Int? = null,
+    novel: Boolean = false,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.imePadding().padding(12.dp).widthIn(max = 560.dp).fillMaxHeight(0.91f),
         ) {
-            TranslationEditor(onDismiss = onDismiss, onStart = onStart, batchSize = batchSize)
+            TranslationEditor(onDismiss = onDismiss, onStart = onStart, batchSize = batchSize, novel = novel)
         }
     }
 }
@@ -109,11 +110,13 @@ internal fun TranslationEditor(
     modifier: Modifier = Modifier,
     onStart: ((TranslationOptions) -> Unit)? = null,
     batchSize: Int? = null,
+    novel: Boolean = false,
 ) {
     val settings = LocalContext.current.appGraph.translationSettings
     val saved by settings.options.collectAsState()
     val batch by LocalContext.current.appGraph.translationQueue.batch.collectAsState()
-    val initial = saved
+    val bookOptions by settings.novel.collectAsState()
+    val initial = if (novel) bookOptions ?: saved?.copy(mode = TranslationMode.READING) else saved
     if (initial == null) {
         CircularProgressIndicator()
         return
@@ -129,12 +132,12 @@ internal fun TranslationEditor(
     val selected = models.installed.find { it.name == draft.localModel }
     val missing = engines.firstOrNull { !draft.configured(it) }
     val error = when {
-        batch.pending.isNotEmpty() && batch.profile != remember(draft) { draft.profile() } ->
+        !novel && batch.pending.isNotEmpty() && batch.profile != remember(draft) { draft.profile() } ->
             stringResource(MR.strings.translation_queue_settings)
         draft.source == draft.target -> stringResource(MR.strings.translation_same)
-        draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
+        !novel && draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
             stringResource(MR.strings.translation_required, stringResource(MR.strings.translation_vision))
-        draft.ocr == OcrEngine.TESSERACT && draft.tesseractModel == null ->
+        !novel && draft.ocr == OcrEngine.TESSERACT && draft.tesseractModel == null ->
             stringResource(MR.strings.translation_tess_language)
         usesLocal && (selected == null || !models.compatible(selected)) ->
             stringResource(MR.strings.translation_model_required)
@@ -158,14 +161,28 @@ internal fun TranslationEditor(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TranslationQueueCard(showStorage = onStart == null)
+            if (!novel) TranslationQueueCard(showStorage = onStart == null)
             SelectionCard {
                 if (batchSize != null) Note(stringResource(MR.strings.translation_queue_info))
-                LanguageOptions(draft, batchSize == null) { draft = it }
-                Note(stringResource(MR.strings.translation_overlay_note))
+                LanguageOptions(draft, batchSize == null && !novel) { draft = it }
+                if (novel) {
+                    Choice(
+                        stringResource(MR.strings.translation_mode),
+                        mapOf(
+                            TranslationMode.READING to stringResource(MR.strings.novel_ahead),
+                            TranslationMode.CHAPTER to stringResource(MR.strings.novel_section),
+                        ),
+                        draft.mode,
+                    ) { draft = draft.copy(mode = it) }
+                    Note(stringResource(MR.strings.novel_translation_hint))
+                } else {
+                    Note(stringResource(MR.strings.translation_overlay_note))
+                }
             }
-            SelectionCard {
-                RecognitionOptions(draft) { draft = it }
+            if (!novel) {
+                SelectionCard {
+                    RecognitionOptions(draft) { draft = it }
+                }
             }
             SelectionCard {
                 EngineOptions(draft, compact = onStart != null, update = { draft = it }) { engine ->
@@ -233,7 +250,7 @@ internal fun TranslationEditor(
                     val options = draft
                     saving = true
                     scope.launch {
-                        saveFailed = !settings.save(options)
+                        saveFailed = !settings.save(options, forNovel = novel)
                         saving = false
                         if (!saveFailed) {
                             if (onStart == null) onDismiss() else onStart(options)
@@ -466,7 +483,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun <T> Choice(label: String, items: Map<T, String>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Choice(label: String, items: Map<T, String>, selected: T, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Surface(

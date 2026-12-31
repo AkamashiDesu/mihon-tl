@@ -1,5 +1,7 @@
 -dontobfuscate
 
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+
 # Injekt reads the injected type from the generic superclass of its type tokens
 -keepattributes Signature
 -keep,allowshrinking class * extends uy.kohesive.injekt.api.FullTypeReference

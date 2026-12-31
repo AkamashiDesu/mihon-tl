@@ -23,6 +23,7 @@ dependencyResolutionManagement {
             library("mlkit-translate", "com.google.mlkit:translate:17.0.3")
             library("mlkit-languageId", "com.google.mlkit:language-id:17.0.6")
             library("liteRtLm", "com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+            library("sherpaOnnx", "com.k2fsa:sherpa-onnx-static-link-onnxruntime:1.12.39")
         }
         create("mihonx") {
             from(files("gradle/mihon.versions.toml"))
@@ -37,6 +38,16 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven(url = "https://www.jitpack.io")
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
+                    patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule("com.k2fsa", "sherpa-onnx-static-link-onnxruntime") }
+        }
     }
 }
 

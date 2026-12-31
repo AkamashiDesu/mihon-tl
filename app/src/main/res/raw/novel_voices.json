@@ -1,0 +1,58 @@
+[
+  {
+    "name": "eng",
+    "language": "en",
+    "revision": "38c2aff000713a5f58fb2d6254606ec47bc9012b",
+    "bytes": 114016948,
+    "digest": "e3a198f6a4473429bab138be040e7cd40d2cab7a31b6410ff0a94d5a7fbbc254",
+    "tokens": "dff08580748be688d9112d62d6352422c56d372dfe34b24ea3f66fa1b75cfaa9"
+  },
+  {
+    "name": "deu",
+    "language": "de",
+    "revision": "292c76f971f41c5ae6cdf5f9939f8dce3ff38341",
+    "bytes": 114022324,
+    "digest": "a2b612c121480beadd358d0d9e2949b7b35c19c06a957ff8d752da585c88fc61",
+    "tokens": "1a2024eec31d6c1988e25ce11fe8ba0c242cd1c297148f04d5ba70bac87d7267"
+  },
+  {
+    "name": "fra",
+    "language": "fr",
+    "revision": "4f4ed88e041edbade1f45311dcbfa8a5e096622d",
+    "bytes": 114021556,
+    "digest": "458d91741742c576c1a398a76fd70b9cd8750afeb828007350a58001b745b177",
+    "tokens": "a2d060b4a669c5ef465f6772888e6e10fe3c541880602bcf25971cad4a41ad79"
+  },
+  {
+    "name": "rus",
+    "language": "ru",
+    "revision": "5c26f7a5a27586cce93327be98201f680f9a93ca",
+    "bytes": 114021556,
+    "digest": "8735fad753674ec67c084ef78dc7d3fa47aacceb12e7518d05e0e11db1ed34dd",
+    "tokens": "361fb8874d234fee4893091334ffcdd10a30367dc7bee725d5f771eeb44ed23b"
+  },
+  {
+    "name": "spa",
+    "language": "es",
+    "revision": "0575b4abf92ec6aeba40cb7e1672c146886efc7f",
+    "bytes": 114022324,
+    "digest": "0d8c4ae3d046c87d9dc973d654d5b14393d8000c37ac9ce11e1ce8cfb8ba75d5",
+    "tokens": "b1dd8fec287b1830cd2cf6b45000086e546aca797e56e1d639df9dff477bd565"
+  },
+  {
+    "name": "ukr",
+    "language": "uk",
+    "revision": "945bb2df07c2348e53820bc54dd84f5a91470927",
+    "bytes": 114017716,
+    "digest": "c9445be6bae6b3b5ddae36f32198419d866c981d94aace417d51929bbc2f602a",
+    "tokens": "5885d4607e86c6194b4752675641c5dbb47b49cbe1b0c46239c8cfaf57456fda"
+  },
+  {
+    "name": "tha",
+    "language": "th",
+    "revision": "816cee81ebb6b4f94712a18331e62d9f4ca50609",
+    "bytes": 114042292,
+    "digest": "a59db5812d58bf45cf3352d5ce42426eb07c897a56901f45901cc3df87e8b170",
+    "tokens": "7e1f455df08c2bed0583f91b91921d6fc4d149bc232511a0ae11041cf489d798"
+  }
+]

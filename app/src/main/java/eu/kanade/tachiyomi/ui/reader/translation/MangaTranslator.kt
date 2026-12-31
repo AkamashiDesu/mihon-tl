@@ -38,13 +38,21 @@ internal class EngineFailure(val reason: TranslationProblem) : Exception()
 internal suspend fun translateWithFallback(
     options: TranslationOptions,
     translate: suspend (Provider) -> List<DialogueBlock>,
-): Pair<Provider, List<DialogueBlock>> {
+): Pair<Provider, List<DialogueBlock>> = withTranslationProvider(options) { provider ->
+    translate(provider).also { blocks ->
+        check(blocks.isNotEmpty() && blocks.all { it.text.isNotBlank() })
+    }
+}
+
+internal suspend fun <T> withTranslationProvider(
+    options: TranslationOptions,
+    translate: suspend (Provider) -> T,
+): Pair<Provider, T> {
     val engines = listOfNotNull(options.primary, options.fallback).distinct()
     for (engine in engines) {
         currentCoroutineContext().ensureActive()
         try {
             val translated = translate(engine)
-            check(translated.isNotEmpty() && translated.all { it.text.isNotBlank() })
             return engine to translated
         } catch (e: CancellationException) {
             throw e
