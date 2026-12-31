@@ -1,7 +1,7 @@
 <div align="center">
 
-<a href="https://mihon.app">
-    <img src="./.github/assets/logo.png" alt="Mihon logo" title="Mihon logo" width="80"/>
+<a href="https://github.com/AkamashiDesu/mihon-tl/releases">
+    <img src="./.github/assets/inklingo.svg" alt="InkLingo logo" title="InkLingo logo" width="80"/>
 </a>
 
 # InkLingo
