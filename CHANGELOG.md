@@ -12,6 +12,10 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Tap the plus on a crowded comic bubble to see the full dialogue. Saved narrow bubbles can use more space.
+- Prepare private audio while listening to a novel and tap the speed label to show or hide the slider.
+- Use a book’s packaged font in Reading style when available.
+- Look for the new InkLingo open-book icon.
 - Start reading aloud at a word with a double tap, change speed while listening and continue across chapters.
 - Download and preview offline English voices for novels.
 - Check short comic readings with a second offline engine and optionally ask local AI to approve corrections.
