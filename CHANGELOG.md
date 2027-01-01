@@ -13,8 +13,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [Unreleased]
 ### Added
 - Export translations, novel progress and glossaries from Novels and restore missing records.
-- Edit saved comic bubbles in the reader. Tall bubbles can use more room on previously translated pages.
 - Let background translation wait for Wi-Fi or charging.
+- Edit saved comic bubbles in the reader. Tall bubbles can use more room on previously translated pages.
 - Keep nearby novel lines together in pairs when local AI struggles with longer groups.
 - Translate whole novels, selected sections or upcoming sections in the background and manage the queue from Novels.
 - Pick a comic font or let InkLingo estimate the weight and width of the original lettering for each bubble.

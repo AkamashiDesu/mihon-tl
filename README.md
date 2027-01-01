@@ -9,12 +9,9 @@
 ### Full-featured reader
 Read comics with translated dialogue over the original lettering. InkLingo is an independent Android fork of [Mihon](https://github.com/mihonapp/mihon).
 
-[![Discord server](https://img.shields.io/discord/1195734228319617024.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/mihon)
 [![GitHub downloads](https://img.shields.io/github/downloads/AkamashiDesu/mihon-tl/total?label=downloads&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/AkamashiDesu/mihon-tl/releases)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mihonapp/mihon/build.yml?labelColor=27303D)](https://github.com/mihonapp/mihon/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/mihonapp/mihon?labelColor=27303D&color=0877d2)](/LICENSE)
-[![Translation status](https://img.shields.io/weblate/progress/mihon?labelColor=27303D&color=946300)](https://hosted.weblate.org/engage/mihon/)
+[![License: Apache-2.0](https://img.shields.io/github/license/AkamashiDesu/mihon-tl?labelColor=27303D&color=0877d2)](/LICENSE)
 
 ## Download
 
@@ -45,8 +42,7 @@ Read comics with translated dialogue over the original lettering. InkLingo is an
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
 
-Before reporting a new issue, take a look at the [FAQ](https://mihon.app/docs/faq/general), the [changelog](https://mihon.app/changelogs/) and the already opened [issues](https://github.com/mihonapp/mihon/issues); if you got any questions, join our [Discord server](https://discord.gg/mihon).
-
+For InkLingo issues, use the [fork issue tracker](https://github.com/AkamashiDesu/mihon-tl/issues). Remove private book text, tokens and personal information from logs. Upstream Mihon support does not maintain this fork.
 
 ### Repositories
 

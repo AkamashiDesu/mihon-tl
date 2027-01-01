@@ -921,10 +921,10 @@
       <!-- About section -->
     <string name="website">Website</string>
     <string name="version">Version</string>
-    <string name="inklingo_preview">InkLingo · Preview 7</string>
-    <string name="whats_new_books">Queue whole novels or selected sections from Novels. You can also translate ahead while reading.</string>
-    <string name="whats_new_fonts">Choose a comic font or let Auto match the weight and proportions of the original lettering.</string>
-    <string name="whats_new_bubbles">Translations now use more of the space in tall speech bubbles and keep long words and accents in view.</string>
+    <string name="inklingo_preview">InkLingo · Preview 8</string>
+    <string name="whats_new_books">Export and restore translations from Novels. Background queues can wait for charging or Wi-Fi.</string>
+    <string name="whats_new_fonts">Local novel translation can retry shorter pairs when longer groups lose their order.</string>
+    <string name="whats_new_bubbles">Saved tall bubbles can use more space. Dense dialogue opens in the text panel.</string>
     <string name="whats_new">What\'s new</string>
     <string name="licenses">Open source licenses</string>
     <string name="privacy_policy">Privacy policy</string>
@@ -1328,12 +1328,12 @@
     <string name="queue_wifi">Background queue requires Wi-Fi (Android 8 uses unmetered networks only)</string>
     <string name="queue_charging">Background queue requires charging</string>
     <string name="queue_estimate">Rough text storage ~%1$d KiB at 50 KiB per section or 200 KiB per comic chapter, excluding images. Cloud fees unknown. Check provider rates before starting.</string>
-    <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
-    <string name="bubble_save_failed">Could not save. Check storage, leave incognito mode and reopen this chapter.</string>
-    <string name="bubble_retry">Retry with local AI</string>
-    <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
     <string name="archive_export">Export translations</string>
     <string name="archive_restore">Restore missing</string>
     <string name="archive_hint">Unencrypted. Use trusted files only. Import books first. Existing translations and nonzero positions win.</string>
     <string name="archive_count">Records transferred · %1$d · Skipped or unmatched · %2$d</string>
+    <string name="bubble_save_failed">Could not save. Check storage, leave incognito mode and reopen this chapter.</string>
+    <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
+    <string name="bubble_retry">Retry with local AI</string>
+    <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
 </resources>
