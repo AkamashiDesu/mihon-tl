@@ -99,6 +99,10 @@ internal fun TranslationDialog(
     batchSize: Int? = null,
     novel: Boolean = false,
     onSelectSections: (() -> Unit)? = null,
+    bridgeBook: tachiyomi.domain.manga.model.Manga? = null,
+    bridgeSelection: List<tachiyomi.domain.chapter.model.Chapter> = emptyList(),
+    bridgePage: eu.kanade.tachiyomi.ui.reader.model.ReaderPage? = null,
+    onBridgeSwitch: () -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -111,6 +115,10 @@ internal fun TranslationDialog(
                 batchSize = batchSize,
                 novel = novel,
                 onSelectSections = onSelectSections,
+                bridgeBook = bridgeBook,
+                bridgeSelection = bridgeSelection,
+                bridgePage = bridgePage,
+                onBridgeSwitch = onBridgeSwitch,
             )
         }
     }
@@ -124,6 +132,10 @@ internal fun TranslationEditor(
     batchSize: Int? = null,
     novel: Boolean = false,
     onSelectSections: (() -> Unit)? = null,
+    bridgeBook: tachiyomi.domain.manga.model.Manga? = null,
+    bridgeSelection: List<tachiyomi.domain.chapter.model.Chapter> = emptyList(),
+    bridgePage: eu.kanade.tachiyomi.ui.reader.model.ReaderPage? = null,
+    onBridgeSwitch: () -> Unit = {},
 ) {
     val settings = LocalContext.current.appGraph.translationSettings
     val saved by settings.options.collectAsState()
@@ -187,6 +199,9 @@ internal fun TranslationEditor(
                 FilledTonalButton(onClick = onSelectSections, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(MR.strings.novel_queue_sections))
                 }
+            }
+            if (!novel) {
+                BridgeCard(bridgeBook, bridgeSelection, bridgePage, onBridgeSwitch)
             }
             TranslationQueueCard(showStorage = onStart == null, novel = novel)
             SelectionCard {
@@ -327,7 +342,7 @@ internal fun TranslationEditor(
         ) {
             TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
             Button(
-                enabled = !saving && error == null,
+                enabled = !saving && error == null && bridgePage?.renderedFile == null,
                 onClick = {
                     val options = draft
                     saving = true

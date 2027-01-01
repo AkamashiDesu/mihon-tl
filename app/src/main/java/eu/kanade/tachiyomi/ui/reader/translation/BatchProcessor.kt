@@ -7,7 +7,9 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -40,6 +42,27 @@ class BatchProcessor(
     @AppCoroutineScope private val scope: CoroutineScope,
     private val settings: TranslationSettings,
 ) {
+    internal fun downloadedIds(book: Manga, chapters: List<Chapter>) = downloads.getDownloadedChapterIds(chapters, book)
+
+    internal suspend fun downloaded(job: BridgeJob, action: suspend (List<ReaderPage>) -> Unit) {
+        val manga = checkNotNull(getManga.await(job.item.mangaId))
+        val chapter = checkNotNull(getChapter.await(job.item.chapterId))
+        check(chapter.portableId(manga) == job.key)
+        val loader = DownloadPageLoader(
+            context,
+            ReaderChapter(chapter),
+            manga,
+            sources.getOrStub(manga.source),
+            downloads,
+            provider,
+        )
+        try {
+            action(loader.getPages())
+        } finally {
+            loader.recycle()
+        }
+    }
+
     internal suspend fun process(
         item: BatchChapter,
         options: TranslationOptions,

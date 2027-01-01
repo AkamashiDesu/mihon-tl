@@ -36,6 +36,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <queries>
+        <package android:name="com.gaminik.i18n" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

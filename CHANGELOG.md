@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Prepare downloaded comics for Gaminik, start the batch there and read the returned images alongside the original.
 - Tap the plus on a crowded comic bubble to see the full dialogue. Saved narrow bubbles can use more space.
 - Prepare private audio while listening to a novel and tap the speed label to show or hide the slider.
 - Use a book’s packaged font in Reading style when available.

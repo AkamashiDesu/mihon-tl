@@ -100,6 +100,11 @@ internal class ReaderTranslation(
     }
 
     fun select(page: ReaderPage) {
+        if (page.renderedFile != null) {
+            stop()
+            lastChapter = null
+            return
+        }
         val previous = selected
         if (previous == null || cachedOnly) {
             if (lastChapter !== page.chapter) {

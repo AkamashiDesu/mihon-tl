@@ -1,5 +1,4 @@
 package eu.kanade.tachiyomi.data.download
-
 import android.content.Context
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
@@ -50,6 +49,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
@@ -405,6 +405,16 @@ class Downloader(
         return false
     }
 
+    private suspend fun stageDownload(download: Download) {
+        try {
+            context.appGraph.translationQueue.bridge.afterDownload(download.manga, download.chapter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Could not queue downloaded pages for the folder bridge" }
+        }
+    }
+
     /**
      * Downloads a chapter.
      *
@@ -443,6 +453,7 @@ class Downloader(
             mangaDir.findFile(chapterDirname + TMP_DIR_SUFFIX)?.delete()
             cache.addChapter(chapterDirname, mangaDir, download.manga)
             download.status = Download.State.DOWNLOADED
+            stageDownload(download)
             return
         }
 
@@ -515,6 +526,7 @@ class Downloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = Download.State.DOWNLOADED
+            stageDownload(download)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // If the page list threw, it will resume here

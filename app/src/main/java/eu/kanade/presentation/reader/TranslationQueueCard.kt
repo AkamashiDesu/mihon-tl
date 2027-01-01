@@ -63,6 +63,8 @@ internal fun BulkTranslationDialog(
         Dialog(onDismissRequest = onDismiss) { CircularProgressIndicator() }
     } else {
         TranslationDialog(
+            bridgeBook = manga.singleOrNull(),
+            bridgeSelection = selection,
             batchSize = items.size,
             onStart = {
                 queue.enqueue(items, it)

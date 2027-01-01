@@ -33,6 +33,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
@@ -50,6 +51,7 @@ class TranslationQueue(
     private val getChapters: GetChaptersByMangaId,
     private val processor: BatchProcessor,
 ) {
+    internal val bridge = FolderBridge(context, scope, processor::downloaded)
     internal val store = TranslationStore(File(context.noBackupFilesDir, "translated-pages"))
     internal val novels = NovelQueue(context, scope, settings)
     internal val chapters = BatchQueue(
@@ -64,6 +66,14 @@ class TranslationQueue(
     }
     internal val batch get() = chapters.batch
     internal val progress get() = chapters.progress
+
+    internal suspend fun bridgeDownloads(book: Manga, chapters: List<Chapter>) = withContext(Dispatchers.IO) {
+        val ids = processor.downloadedIds(book, chapters)
+        chapters.filter { it.id in ids }
+    }
+
+    internal suspend fun bridgeChapters(manga: Manga) =
+        getChapters.await(manga.id, applyScanlatorFilter = false)
 
     internal suspend fun archiveChapters() = favorites.await().flatMap { manga ->
         getChapters.await(manga.id).filter { it.url.isNotBlank() && manga.url.isNotBlank() }.map { chapter ->

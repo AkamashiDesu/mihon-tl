@@ -371,6 +371,16 @@ class ReaderActivity : BaseActivity() {
             when (val dialog = state.dialog) {
                 is ReaderViewModel.Dialog.Translate -> {
                     TranslationDialog(
+                        bridgeBook = viewModel.manga,
+                        bridgeSelection = listOf(dialog.page.chapter.chapter),
+                        bridgePage = dialog.page,
+                        onBridgeSwitch = {
+                            viewModel.translation.stop()
+                            onDismissRequest()
+                            updateViewer()
+                            viewModel.state.value.viewerChapters?.let(::setChapters)
+                            viewModel.translation.select(dialog.page)
+                        },
                         onStart = {
                             viewModel.translation.start(dialog.page, it)
                             onDismissRequest()

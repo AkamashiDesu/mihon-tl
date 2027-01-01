@@ -12,6 +12,13 @@ open class ReaderPage(
     var stream: (() -> InputStream)? = null,
 ) : Page(url, imageUrl, musicKey) {
 
+    internal var renderedFile: java.io.File? = null
+    internal val displayStream: (() -> InputStream)?
+        get() = renderedFile?.let { file ->
+            { runCatching { file.inputStream() }.getOrElse { checkNotNull(stream)() } }
+        }
+            ?: stream
+
     val number: Int
         get() = index + 1
 

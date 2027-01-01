@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="bridge_title">Gaminik folder bridge</string>
+    <string name="bridge_complete"> ✓ Translated images imported</string>
+    <string name="bridge_info">Choose a dedicated local folder. Exported pages and results are visible there and may sync if you choose cloud storage. Allow about three extra chapter copies for source, results and private import. Gaminik may send images or text online and charge coins. Annual or lifetime Pro batch limit is 200,000 characters per day.</string>
+    <string name="bridge_pick">Choose bridge folder</string>
+    <string name="bridge_auto">Automatically export all future successful comic downloads to this folder</string>
+    <string name="bridge_add">Prepare downloaded chapters (%1$d)</string>
+    <string name="bridge_steps">Wait for Ready. In Gaminik → Batch Image Translation, choose Source and Results inside the same Ink folder and tap Start Translation. Return here to scan. Keep the numbered filenames and original dimensions.</string>
+    <string name="bridge_open">Open Gaminik</string>
+    <string name="bridge_scan">Scan results</string>
+    <string name="bridge_check">Check folder access, original download, space and output files. Fix mismatches or duplicates, then scan again.</string>
+    <string name="bridge_ready">Ready for Gaminik · waiting for results</string>
+    <string name="bridge_export">Preparing pages</string>
+    <string name="bridge_progress">Exported %1$d/%2$d · found %3$d · source ~%4$d MiB</string>
+    <string name="bridge_count">Imported chapters · %1$d/%2$d</string>
+    <string name="bridge_error">Check Gaminik installation, storage, folder permission and original pages.</string>
+    <string name="bridge_paused">Paused</string>
+    <string name="bridge_pause">Pause</string>
+    <string name="bridge_resume">Resume</string>
+    <string name="bridge_remove">Remove job</string>
+    <string name="bridge_confirm">Cancel this job and delete its private translated copies? Original downloads and shared folders stay intact. Remove shared copies manually when finished.</string>
+    <string name="bridge_original">Show original pages</string>
+    <string name="bridge_view">Read Gaminik images</string>
     <string name="app_name" translatable="false">InkLingo</string>
 
     <!-- Generic strings -->
