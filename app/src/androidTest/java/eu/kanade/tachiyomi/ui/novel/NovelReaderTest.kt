@@ -121,7 +121,11 @@ class NovelReaderTest {
                     val chapters = book.sections.indices.map { NovelSection(book.id, it) }
                     reader.enqueue(chapters + chapters, options)
                     val finished = withTimeout(3.minutes) {
-                        queue.batch.first { it.paused != null || (it.pending.isEmpty() && it.completed == 2) }
+                        queue.batch.first { batch ->
+                            // A previous run can already have two completed sections before enqueue runs.
+                            val current = reader.queue.latest.value?.section == chapters.last()
+                            batch.paused != null || (current && batch.pending.isEmpty() && batch.completed == 2)
+                        }
                     }
                     assertEquals(finished.toString(), null, finished.paused)
                     assertEquals(100, finished.percent(null))
