@@ -68,6 +68,7 @@ private fun splitReply(answer: String, count: Int): List<String>? {
 }
 
 internal class NovelRequests(private val prompt: String) {
+    private var localLimit = 8
     private val singleOnly = mutableSetOf<Provider>()
 
     suspend fun translate(
@@ -100,6 +101,7 @@ internal class NovelRequests(private val prompt: String) {
             }
             batch += passage
             offset += terms.size
+            if (engine == Provider.LOCAL && batch.size >= localLimit) break
             if (engine in singleOnly || label.containsMatchIn(text)) break
         }
         suspend fun attempt(parts: List<Passage>, retry: Boolean): List<String>? {
@@ -117,9 +119,11 @@ internal class NovelRequests(private val prompt: String) {
             ).joinToString(" ")
             val raw = send(input, instructions, retry)
             val clean = cleanTranslation(input, raw, prompt) ?: return null
+            if (!grouped && label.containsMatchIn(clean) && !label.containsMatchIn(input)) return null
             val result = splitReply(clean, parts.size) ?: return null
             return parts.mapIndexed { index, part ->
-                part.restore(result[index]) ?: return null
+                val translated = part.restore(result[index]) ?: return null
+                cleanTranslation(part.text, translated, prompt) ?: return null
             }
         }
         val first = batch.first()
@@ -128,6 +132,10 @@ internal class NovelRequests(private val prompt: String) {
         }
         attempt(batch, false)?.let { return it }
         if (batch.size > 1) {
+            if (engine == Provider.LOCAL && batch.size > 2) {
+                localLimit = 2
+                attempt(batch.take(2), false)?.let { return it }
+            }
             // Some translation engines merge lines. Avoid paying for a failed group on every passage.
             singleOnly += engine
             attempt(listOf(first), false)?.let { return it }

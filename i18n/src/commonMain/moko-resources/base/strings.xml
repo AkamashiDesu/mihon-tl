@@ -570,7 +570,7 @@
     <string name="novel_ahead">As I read · 8 passages</string>
     <string name="novel_section">Entire section</string>
     <string name="novel_batch_size">Paragraphs per request · maximum</string>
-    <string name="novel_translation_hint">Try 2 or 3 for more context. Long paragraphs use smaller groups. If the engine mixes up paragraphs, InkLingo switches to one at a time for this section. Completed passages are reused.</string>
+    <string name="novel_translation_hint">Try 2 or 3 for more context. Long paragraphs use smaller groups. Local AI tries pairs before falling back to single paragraphs if larger groups lose their order. Completed passages are reused.</string>
     <string name="novel_bad_reply">The model repeated instructions or lost part of the text. Retry with one paragraph, Precise mode or a different engine.</string>
     <string name="novel_glossary">Glossary</string>
     <string name="novel_learn">Learn terms as I read</string>

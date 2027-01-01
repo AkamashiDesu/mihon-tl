@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Keep nearby novel lines together in pairs when local AI struggles with longer groups.
 - Translate whole novels, selected sections or upcoming sections in the background and manage the queue from Novels.
 - Pick a comic font or let InkLingo estimate the weight and width of the original lettering for each bubble.
 - See what changed after an update and revisit the notes in About.
