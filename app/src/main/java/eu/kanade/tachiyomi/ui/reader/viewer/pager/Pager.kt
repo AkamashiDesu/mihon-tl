@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.viewpager.widget.DirectionalViewPager
 import eu.kanade.tachiyomi.ui.reader.viewer.GestureDetectorWithLongTap
+import eu.kanade.tachiyomi.ui.reader.viewer.showDialogue
 
 /**
  * Pager implementation that listens for tap and long tap and allows temporarily disabling touch
@@ -32,7 +33,7 @@ open class Pager(
      */
     private val gestureListener = object : GestureDetectorWithLongTap.Listener() {
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
-            tapListener?.invoke(ev)
+            if (!this@Pager.showDialogue(ev.x, ev.y)) tapListener?.invoke(ev)
             return true
         }
 

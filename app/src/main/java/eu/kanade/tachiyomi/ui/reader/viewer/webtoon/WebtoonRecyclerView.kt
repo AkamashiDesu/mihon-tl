@@ -14,6 +14,7 @@ import androidx.core.animation.doOnEnd
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import eu.kanade.tachiyomi.ui.reader.viewer.GestureDetectorWithLongTap
+import eu.kanade.tachiyomi.ui.reader.viewer.showDialogue
 import kotlin.math.abs
 
 /**
@@ -246,7 +247,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
             // A tap is confirmed after a delay, by when the reader can be gone, and scrolling a detached list
             // lays out pages that can't compose
             if (!tapDuringManualScroll && isAttachedToWindow) {
-                tapListener?.invoke(ev)
+                if (!this@WebtoonRecyclerView.showDialogue(ev.x, ev.y)) tapListener?.invoke(ev)
             }
             return false
         }

@@ -72,18 +72,44 @@ open class ReaderPageImageView @JvmOverloads constructor(
             invalidate()
         }
 
+    private val overlayTransform = android.graphics.Matrix()
+    private val minimumText: Float
+        get() {
+            val unit = android.util.TypedValue.COMPLEX_UNIT_SP
+            val metrics = resources.displayMetrics
+            val minimum = android.util.TypedValue.applyDimension(unit, 11f, metrics)
+            val maximum = android.util.TypedValue.applyDimension(unit, 16f, metrics)
+            return (width * 0.025f).coerceIn(minimum, maximum)
+        }
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         val overlay = translationOverlay ?: return
         val view = pageView?.takeIf { it.isVisible } ?: return
         canvas.withSave {
             translate(view.left.toFloat(), view.top.toFloat())
+            val transform = overlayTransform.apply {
+                setTranslate(view.left.toFloat(), view.top.toFloat())
+            }
             when (view) {
-                is WebtoonStripImageView -> overlay.draw(this, view.width.toFloat(), view.height.toFloat())
+                is WebtoonStripImageView -> overlay.draw(
+                    this,
+                    view.width.toFloat(),
+                    view.height.toFloat(),
+                    minimumText,
+                    transform,
+                )
                 is ImageView -> {
                     val drawable = view.drawable ?: return@withSave
                     concat(view.imageMatrix)
-                    overlay.draw(this, drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat())
+                    transform.preConcat(view.imageMatrix)
+                    overlay.draw(
+                        this,
+                        drawable.intrinsicWidth.toFloat(),
+                        drawable.intrinsicHeight.toFloat(),
+                        minimumText,
+                        transform,
+                    )
                 }
             }
         }
@@ -327,7 +353,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
                 val origin = sourceToViewCoord(0f, 0f) ?: return
                 canvas.withSave {
                     translate(origin.x, origin.y)
-                    overlay.draw(this, sWidth * scale, sHeight * scale)
+                    val transform = overlayTransform.apply { setTranslate(origin.x, origin.y) }
+                    overlay.draw(this, sWidth * scale, sHeight * scale, minimumText, transform)
                 }
             }
         }.apply {

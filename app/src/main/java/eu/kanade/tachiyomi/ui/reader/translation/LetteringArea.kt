@@ -26,10 +26,21 @@ internal fun Bitmap.letteringArea(block: DialogueBlock, lines: List<DialogueBloc
     }
 
     val edge = samples(box)
-    val paper = edge.sortedBy(Color::luminance)[edge.size / 2]
+    var paper = edge.sortedBy(Color::luminance)[edge.size / 2]
     fun matches(color: Int) = abs(Color.red(color) - Color.red(paper)) +
         abs(Color.green(color) - Color.green(paper)) + abs(Color.blue(color) - Color.blue(paper)) < 72
-    if (edge.count(::matches) < edge.size * 0.65) return block
+    if (edge.count(::matches) < edge.size * 0.65) {
+        // Vertical strokes can occupy most of a tight OCR perimeter. Sample the two outer margins.
+        if (box.height <= box.width * 2 || box.left < 3 || box.right + 3 >= width) return block
+        val margins = buildList {
+            for (y in box.top + box.height / 4 until box.bottom - box.height / 4 step maxOf(1, box.height / 40)) {
+                add(this@letteringArea[box.left - 3, y])
+                add(this@letteringArea[box.right + 2, y])
+            }
+        }
+        if (margins.isEmpty() || margins.count { Color.luminance(it) > 0.9f } < margins.size * 0.9) return block
+        paper = Color.WHITE
+    }
 
     var area = box
     val dx = maxOf(1, box.height / 36)
@@ -81,16 +92,21 @@ private fun Bitmap.widerInterior(mask: TextBox, matches: (Int) -> Boolean): Text
     val right = minOf(width, mask.right + reach)
     val row = IntArray(right - left)
     val clear = BooleanArray(row.size) { true }
+    val fringe = (mask.width / 12).coerceIn(1, 4)
     var best = mask
     fun score(area: TextBox) = area.width.toDouble() * area.height * minOf(1.0, 1.5 * area.width / area.height)
-    for (percent in listOf(56, 70, 84, 100)) {
+    for (percent in listOf(42, 54, 64, 74, 84, 100)) {
         val trim = mask.height * (100 - percent) / 200
         val top = mask.top + trim
         val bottom = mask.bottom - trim
         for (y in top until bottom step maxOf(1, (bottom - top) / 64)) {
             getPixels(row, 0, row.size, left, y, row.size, 1)
             for (i in row.indices) {
-                if (clear[i] && (i + left !in mask.left until mask.right)) clear[i] = matches(row[i])
+                if (clear[i] && i + left !in mask.left until mask.right && !matches(row[i])) {
+                    // Ignore a faint antialiased fringe, never a solid boundary or neighbouring ink.
+                    val near = i + left in mask.left - fringe until mask.right + fringe
+                    clear[i] = near && Color.luminance(row[i]) > 0.68f
+                }
             }
         }
         var start = mask.left
@@ -111,7 +127,7 @@ internal suspend fun PageOverlay.reflow(stream: (() -> InputStream)?): PageOverl
     val fallback = takeUnless { imported }
     if (stream == null) return fallback
     val refitNeeded = width.toLong() * height in 1L..4_000_000L && regions.size <= 256 &&
-        regions.any { it.lettering == null && it.box.height > it.box.width }
+        regions.any { it.needsReflow() }
     if (!refitNeeded && !imported) return this
     return withContext(Dispatchers.IO) {
         try {
@@ -131,13 +147,18 @@ internal suspend fun PageOverlay.reflow(stream: (() -> InputStream)?): PageOverl
     }
 }
 
+private fun DialogueBlock.needsReflow(): Boolean {
+    val current = lettering ?: box
+    return box.height > box.width && (lettering == null || current.height > current.width * 2)
+}
+
 internal fun PageOverlay.refit(bitmap: Bitmap): PageOverlay {
     val occupied = regions.map { it.lettering ?: it.box }.toMutableList()
     return copy(
         regions = regions.mapIndexed { index, block ->
-            val box = block.box
-            if (block.lettering != null || box.height <= box.width) return@mapIndexed block
+            if (!block.needsReflow()) return@mapIndexed block
             val area = bitmap.letteringArea(block).lettering ?: return@mapIndexed block
+            if (area.width <= (block.lettering ?: block.box).width) return@mapIndexed block
             if (regions.indices.any { other ->
                     other != index && (area.intersects(regions[other].box) || area.intersects(occupied[other]))
                 }

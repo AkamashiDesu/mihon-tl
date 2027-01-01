@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -25,9 +26,26 @@ internal class TranslationOverlay(
     private val strip: Boolean,
 ) {
     private val background = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val lettering = page.regions.map { region -> lazy { region.typeset(page.font) } }
+    private val lettering = page.regions.map { region ->
+        lazy {
+            val (layout, bounds) = region.typeset(page.font)
+            Triple(layout, bounds, layout.fragmentsWords())
+        }
+    }
 
-    fun draw(canvas: Canvas, width: Float, height: Float) = canvas.withSave {
+    private val targets = mutableListOf<Pair<RectF, String>>()
+
+    fun expandedText(x: Float, y: Float): String? = targets.firstOrNull { it.first.contains(x, y) }?.second
+
+    fun draw(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        minimum: Float = 11f,
+        transform: Matrix = Matrix(),
+    ) = canvas.withSave {
+        targets.clear()
+        val mapping = Matrix(transform)
         val w = page.width.toFloat()
         val h = page.height.toFloat()
         if (width <= 0 || height <= 0) return@withSave
@@ -35,38 +53,49 @@ internal class TranslationOverlay(
         when {
             w > h && settings.dualPageRotateToFit -> {
                 scale(width / h, height / w)
+                mapping.preScale(width / h, height / w)
                 if (settings.dualPageRotateToFitInvert) {
                     translate(0f, w)
+                    mapping.preTranslate(0f, w)
                     rotate(-90f)
+                    mapping.preRotate(-90f)
                 } else {
                     translate(h, 0f)
+                    mapping.preTranslate(h, 0f)
                     rotate(90f)
+                    mapping.preRotate(90f)
                 }
-                drawText(this)
+                drawText(this, mapping, minimum)
             }
             w > h && settings.dualPageSplit -> {
                 val half = (page.width / 2).toFloat()
                 scale(width / half, height / if (strip) 2 * h else h)
+                mapping.preScale(width / half, height / if (strip) 2 * h else h)
                 fun side(left: Boolean) = withSave {
                     clipRect(0f, 0f, half, h)
                     if (!left) translate(half - w, 0f)
-                    drawText(this)
+                    val sideMapping = Matrix(mapping)
+                    if (!left) sideMapping.preTranslate(half - w, 0f)
+                    drawText(this, sideMapping, minimum)
                 }
                 val left = leftFirst != settings.dualPageInvert
                 side(left)
                 if (strip) {
                     translate(0f, h)
+                    mapping.preTranslate(0f, h)
                     side(!left)
                 }
             }
             else -> {
                 scale(width / w, height / h)
-                drawText(this)
+                mapping.preScale(width / w, height / h)
+                drawText(this, mapping, minimum)
             }
         }
     }
 
-    private fun drawText(canvas: Canvas) {
+    private fun drawText(canvas: Canvas, mapping: Matrix, minimum: Float) {
+        val scale = mapping.mapRadius(1f)
         for (region in page.regions) {
             val box = region.box
             val radius = minOf(box.width, box.height) * 0.12f
@@ -88,9 +117,29 @@ internal class TranslationOverlay(
                 val width = area.width.toFloat()
                 val height = area.height.toFloat()
                 if (!clipRect(0f, 0f, width, height)) return@withSave
-                val (layout, bounds) = lettering[index].value
+                val (layout, bounds, fragmented) = lettering[index].value
                 val factor = 0.94f * minOf(height / bounds.height(), width / bounds.width())
                 translate(width / 2, height / 2)
+                val size = layout.paint.textSize * factor * scale
+                val cramped = width * scale < 4 * minimum && layout.lineCount >= 6 && region.text.any { it.isLatin() }
+                if (size < minimum || fragmented || cramped) {
+                    val hit = RectF(
+                        area.left.toFloat(),
+                        area.top.toFloat(),
+                        area.right.toFloat(),
+                        area.bottom.toFloat(),
+                    )
+                    mapping.mapRect(hit)
+                    targets += hit to region.text
+                    val radius = minOf(width * 0.45f, height * 0.45f, minimum * 1.4f / scale)
+                    background.color = Color.rgb(0, 77, 91)
+                    drawCircle(0f, 0f, radius, background)
+                    background.color = Color.WHITE
+                    background.strokeWidth = radius * 0.19f
+                    drawLine(-radius / 2, 0f, radius / 2, 0f, background)
+                    drawLine(0f, -radius / 2, 0f, radius / 2, background)
+                    return@withSave
+                }
                 scale(factor, factor)
                 translate(-bounds.centerX(), -bounds.centerY())
                 layout.draw(this)
@@ -98,6 +147,17 @@ internal class TranslationOverlay(
         }
     }
 }
+
+private fun StaticLayout.fragmentsWords(): Boolean {
+    var broken = 0
+    for (line in 1 until lineCount) {
+        val i = getLineStart(line)
+        if (i in 1 until text.length && text[i - 1].isLatin() && text[i].isLatin()) broken++
+    }
+    return broken >= 2 || (broken == 1 && lineCount >= 6)
+}
+
+private fun Char.isLatin() = Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
 
 internal fun DialogueBlock.typeset(font: ComicFont): Pair<StaticLayout, RectF> {
     val selected = if (font == ComicFont.AUTO) style else font
@@ -115,7 +175,7 @@ internal fun DialogueBlock.typeset(font: ComicFont): Pair<StaticLayout, RectF> {
         return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setIncludePad(true)
-            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL)
+            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .apply {
                 if (Build.VERSION.SDK_INT >= 29) setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
                 if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true)
@@ -128,7 +188,8 @@ internal fun DialogueBlock.typeset(font: ComicFont): Pair<StaticLayout, RectF> {
     while (low < high) {
         val mid = low + (high - low + 1) / 2
         val measured = layout(mid)
-        if (measured.height <= height && (0 until measured.lineCount).all { measured.getLineMax(it) <= width }) {
+        val fits = (0 until measured.lineCount).all { measured.getLineMax(it) <= width }
+        if (fits && measured.height <= height && !measured.fragmentsWords()) {
             low = mid
         } else {
             high = mid - 1
