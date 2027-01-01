@@ -32,7 +32,7 @@ internal enum class LocalStyle { DEFAULT, PRECISE, EXPRESSIVE }
 @Serializable
 internal enum class TranslationMode { PAGE, READING, CHAPTER }
 
-internal enum class OcrEngine { ML_KIT, TESSERACT, CLOUD_VISION }
+internal enum class OcrEngine { ML_KIT, TESSERACT, CLOUD_VISION, HYBRID, OCR_SPACE }
 
 internal enum class ComicLayout(val language: String?) {
     AUTO(null),
@@ -84,6 +84,8 @@ internal data class TranslationOptions(
     val ocr: OcrEngine = OcrEngine.ML_KIT,
     val layout: ComicLayout = ComicLayout.AUTO,
     val highDetail: Boolean = false,
+    val checkOcr: Boolean = false,
+    val spaceKey: String = "",
     val visionKey: String = "",
     val paragraphs: Int = 1,
     val wifiOnly: Boolean = false,

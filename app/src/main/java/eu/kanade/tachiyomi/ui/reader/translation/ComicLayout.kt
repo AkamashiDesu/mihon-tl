@@ -42,6 +42,7 @@ internal data class DialogueBlock(
     val background: Int = -1,
     val style: ComicFont = ComicFont.CONDENSED,
     val lettering: TextBox? = null,
+    @kotlinx.serialization.Transient val firstReading: String? = null,
 )
 
 @Serializable

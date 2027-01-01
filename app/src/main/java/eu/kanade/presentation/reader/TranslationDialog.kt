@@ -153,7 +153,10 @@ internal fun TranslationEditor(
         draft.source == draft.target -> stringResource(MR.strings.translation_same)
         !novel && draft.ocr == OcrEngine.CLOUD_VISION && !draft.hasVisionKey ->
             stringResource(MR.strings.translation_required, stringResource(MR.strings.translation_vision))
-        !novel && draft.ocr == OcrEngine.TESSERACT && draft.tesseractModel == null ->
+        !novel && draft.ocr == OcrEngine.OCR_SPACE &&
+            (draft.spaceKey.isBlank() || draft.spaceKey.any { it.code !in 33..126 }) ->
+            stringResource(MR.strings.translation_required, stringResource(MR.strings.space_name))
+        !novel && draft.ocr in listOf(OcrEngine.TESSERACT, OcrEngine.HYBRID) && draft.tesseractModel == null ->
             stringResource(MR.strings.translation_tess_language)
         usesLocal && (selected == null || !models.compatible(selected)) ->
             stringResource(MR.strings.translation_model_required)
@@ -382,18 +385,36 @@ private fun RecognitionOptions(options: TranslationOptions, update: (Translation
         stringResource(MR.strings.translation_ocr),
         mapOf(
             OcrEngine.ML_KIT to stringResource(MR.strings.translation_mlkit),
+            OcrEngine.HYBRID to stringResource(MR.strings.hybrid_name),
+            OcrEngine.OCR_SPACE to stringResource(MR.strings.space_name),
             OcrEngine.TESSERACT to stringResource(MR.strings.translation_tess),
             OcrEngine.CLOUD_VISION to stringResource(MR.strings.translation_vision),
         ),
         options.ocr,
     ) { update(options.copy(ocr = it)) }
     when (options.ocr) {
-        OcrEngine.CLOUD_VISION -> {
-            Note(stringResource(MR.strings.translation_vision_note))
-            val key = remember { TextFieldState(options.visionKey) }
+        OcrEngine.HYBRID -> {
+            Note(stringResource(MR.strings.hybrid_note))
+            if (options.primary == Provider.LOCAL) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(MR.strings.hybrid_vote), modifier = Modifier.weight(1f))
+                    Switch(checked = options.checkOcr, onCheckedChange = { update(options.copy(checkOcr = it)) })
+                }
+            }
+            Note(stringResource(MR.strings.translation_tess_note))
+        }
+        OcrEngine.CLOUD_VISION, OcrEngine.OCR_SPACE -> {
+            val space = options.ocr == OcrEngine.OCR_SPACE
+            Note(stringResource(if (space) MR.strings.space_note else MR.strings.translation_vision_note))
+            val credential = if (space) options.spaceKey else options.visionKey
+            val key = remember(options.ocr) { TextFieldState(credential) }
             LaunchedEffect(key, options) {
                 snapshotFlow { key.text.toString().trim() }.collect {
-                    if (it != options.visionKey) update(options.copy(visionKey = it))
+                    if (it !=
+                        credential
+                    ) {
+                        update(if (space) options.copy(spaceKey = it) else options.copy(visionKey = it))
+                    }
                 }
             }
             OutlinedSecureTextField(

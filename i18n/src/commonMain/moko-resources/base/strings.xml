@@ -921,10 +921,10 @@
       <!-- About section -->
     <string name="website">Website</string>
     <string name="version">Version</string>
-    <string name="inklingo_preview">InkLingo · Preview 8</string>
-    <string name="whats_new_books">Export and restore translations from Novels. Background queues can wait for charging or Wi-Fi.</string>
-    <string name="whats_new_fonts">Local novel translation can retry shorter pairs when longer groups lose their order.</string>
-    <string name="whats_new_bubbles">Saved tall bubbles can use more space. Dense dialogue opens in the text panel.</string>
+    <string name="inklingo_preview">InkLingo · Preview 9</string>
+    <string name="whats_new_books">Double-tap a word in a novel to start listening. Change speed during playback.</string>
+    <string name="whats_new_fonts">Preview offline Piper voices for English in Read aloud after downloading a voice pack.</string>
+    <string name="whats_new_bubbles">Try offline OCR consensus or explicitly choose OCR.Space to upload comic images.</string>
     <string name="whats_new">What\'s new</string>
     <string name="licenses">Open source licenses</string>
     <string name="privacy_policy">Privacy policy</string>
@@ -1340,6 +1340,11 @@
     <string name="narrator_setup">English engine downloads and setup ↗</string>
     <string name="narrator_try">Preview in English</string>
     <string name="narrator_sample">The last train had gone. “Shall we walk?” she asked.</string>
+    <string name="space_name">OCR.Space · online</string>
+    <string name="space_note">Choosing this engine and starting translation sends page images to OCR.Space, including queued pages and lookahead. Use your own free API key from ocr.space/ocrapi. Engine 2 allows 1 MB per image, 500 requests per IP daily and 25,000 monthly. Each tile counts. InkLingo limits this process to 10 per minute and 100 per day. Choose ML Kit to keep OCR offline.</string>
+    <string name="hybrid_name">Offline consensus · ML Kit + Tesseract</string>
+    <string name="hybrid_note">Checks up to six short or damaged bubbles per tile. Only applies a small correction when two additional readings agree. Keeps the first reading if verification fails.</string>
     <string name="narrator_id">LibriTTS-R speaker %1$d (0–903)</string>
     <string name="piper_hint">Optional Piper voices from sherpa-onnx run offline. Allow 215 MB free per installation. Alba and LibriTTS-R training datasets use CC BY 4.0. Check each model card before downloading.</string>
+    <string name="hybrid_vote">Require local AI approval before correcting OCR (one candidate per page)</string>
 </resources>

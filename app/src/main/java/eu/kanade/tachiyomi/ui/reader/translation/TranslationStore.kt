@@ -22,6 +22,8 @@ internal fun TranslationOptions.profile(): String {
         chargingOnly = false,
         comicFont = ComicFont.AUTO,
         visionKey = "",
+        spaceKey = "",
+        checkOcr = checkOcr && ocr == OcrEngine.HYBRID && primary == Provider.LOCAL,
         servers = active.filter { it.configurable }.associateWith { config(it).copy(token = "") },
         localStyle = if (Provider.LOCAL in active) localStyle else LocalStyle.DEFAULT,
         localModel = localModel.takeIf { Provider.LOCAL in active }.orEmpty(),

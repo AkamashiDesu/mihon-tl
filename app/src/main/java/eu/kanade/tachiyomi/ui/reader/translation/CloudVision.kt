@@ -35,7 +35,7 @@ internal suspend fun cloudVision(bitmap: Bitmap, language: String?, key: String)
     }
 }
 
-private fun visionError(code: Int?) = EngineFailure(
+internal fun visionError(code: Int?) = EngineFailure(
     when (code) {
         3, 7, 16, 400, 401, 403 -> TranslationProblem.KEY
         8, 429 -> TranslationProblem.LIMIT

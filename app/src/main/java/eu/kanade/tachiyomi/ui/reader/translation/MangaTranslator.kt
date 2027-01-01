@@ -132,7 +132,12 @@ internal class MangaTranslator(
         val recognized = pageText.regions.joinToString("\n") { it.text }
         val source = if (auto) detect(recognized, hint) else language
         val dialogue = readingOrder(pageText.regions, source, options.layout)
-        val original = dialogue.joinToString("\n\n") { it.text }
+        val original = dialogue.joinToString("\n\n") { it.firstReading ?: it.text }
+        val verified = if (options.checkOcr && options.ocr == OcrEngine.HYBRID && options.primary == Provider.LOCAL) {
+            confirmReading(dialogue)
+        } else {
+            dialogue
+        }
         if (source == options.target) {
             return@withContext PageTranslation.Success(original, original, source)
         }
@@ -140,9 +145,9 @@ internal class MangaTranslator(
         // Providers may combine paragraphs or add line breaks. Never infer region boundaries from their output.
         val (engine, regions) = translateWithFallback(options) { provider ->
             if (provider == Provider.ML_KIT) {
-                translateOffline(dialogue, source)
+                translateOffline(verified, source)
             } else {
-                translateRegions(dialogue) { text ->
+                translateRegions(verified) { text ->
                     if (provider == Provider.LOCAL) {
                         val prompt = instructions(source, options.target, options.prompt)
                         val prompts = dialogueChunks(listOf(text), 900).map { "$prompt\n\n$it" }
@@ -164,6 +169,32 @@ internal class MangaTranslator(
         )
     }
 
+    private suspend fun confirmReading(dialogue: List<DialogueBlock>): List<DialogueBlock> {
+        var asked = false
+        return dialogue.map { block ->
+            val raw = block.firstReading ?: return@map block
+            val answer = if (!asked && block.text.length <= 64) {
+                asked = true
+                try {
+                    settings.models.translate(
+                        options.localModel,
+                        LocalStyle.PRECISE,
+                        listOf("A: $raw\nB: ${block.text}"),
+                        instruction = "Reply B only if B is clearly spelled better. Otherwise reply A.",
+                        tokenLimit = 8,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            approvedReading(block, answer)
+        }
+    }
+
     private suspend fun detect(text: String, hint: String?): String {
         scriptLanguage(text)?.let { return it }
         if (text.any { it in '\u4e00'..'\u9fff' }) return if (hint == "ja") "ja" else "zh"
@@ -172,7 +203,7 @@ internal class MangaTranslator(
         return TranslateLanguage.fromLanguageTag(identified) ?: hint ?: throw EngineFailure(TranslationProblem.LANGUAGE)
     }
 
-    private suspend fun readPage(stream: () -> InputStream, language: String, auto: Boolean): PageOverlay {
+    internal suspend fun readPage(stream: () -> InputStream, language: String, auto: Boolean): PageOverlay {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         stream().use { BitmapFactory.decodeStream(it, null, bounds) }
         val width = bounds.outWidth
@@ -223,10 +254,10 @@ internal class MangaTranslator(
             decoded
         }
         try {
-            val lines = if (options.ocr == OcrEngine.CLOUD_VISION) {
-                cloudVision(bitmap, language.takeUnless { auto }, options.visionKey)
-            } else {
-                readLines(bitmap, language, auto)
+            val lines = when (options.ocr) {
+                OcrEngine.OCR_SPACE -> spaceOcr(bitmap, options.spaceKey)
+                OcrEngine.CLOUD_VISION -> cloudVision(bitmap, language.takeUnless { auto }, options.visionKey)
+                else -> readLines(bitmap, language, auto)
             }
             val valid = lines.mapNotNull { line ->
                 line.box.clipped(bitmap.width, bitmap.height)?.let { line.copy(box = it) }
@@ -237,7 +268,9 @@ internal class MangaTranslator(
                 language
             }
             val grouped = groupLines(valid, options.layout, script)
-            val blocks = if (options.ocr == OcrEngine.TESSERACT) {
+            val blocks = if (options.ocr == OcrEngine.HYBRID) {
+                verifyCrops(bitmap, grouped, language)
+            } else if (options.ocr == OcrEngine.TESSERACT) {
                 val model = options.tesseractModel
                     ?: throw EngineFailure(TranslationProblem.OCR_MODEL)
                 val readings = tess.read(bitmap, grouped, model)
@@ -262,6 +295,42 @@ internal class MangaTranslator(
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private suspend fun verifyCrops(
+        bitmap: Bitmap,
+        blocks: List<DialogueBlock>,
+        language: String,
+    ): List<DialogueBlock> {
+        val model = options.tesseractModel ?: return blocks
+        val targets = blocks.filter {
+            it.box.width * it.box.height <= 250_000 && (it.text.length <= 12 || '�' in it.text)
+        }.sortedByDescending { '�' in it.text }.take(6)
+        if (targets.isEmpty() && blocks.isNotEmpty()) return blocks
+        val checks = try {
+            tess.read(bitmap, targets, model)
+        } catch (_: EngineFailure) {
+            return blocks
+        }
+        if (blocks.isEmpty()) return groupLines(checks, options.layout, language)
+        return blocks.map { block ->
+            val index = targets.indexOf(block)
+            if (index < 0 || checks[index].text == block.text) return@map block
+            val box = block.box
+            val crop = Bitmap.createBitmap(bitmap, box.left, box.top, box.width, box.height)
+            val enlarged = crop.scale(box.width * 2, box.height * 2)
+            if (crop !== bitmap) crop.recycle()
+            try {
+                val retry = readLines(enlarged, language, false).singleOrNull()?.text
+                consensus(block, checks[index].text, retry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                block
+            } finally {
+                enlarged.recycle()
+            }
         }
     }
 
@@ -326,3 +395,30 @@ internal fun sampleSize(width: Int, height: Int): Int {
     }
     return sample
 }
+
+internal fun consensus(block: DialogueBlock, second: String, retry: String?): DialogueBlock {
+    val first = block.text
+    if (retry != second || first.length != second.length || first.length < 3) return block
+    val i = first.indices.singleOrNull { first[it] != second[it] } ?: return block
+    val before = first[i]
+    val after = second[i]
+    if (!after.isLetter() || first.none {
+            it.isLetter() && Character.UnicodeScript.of(it.code) ==
+                Character.UnicodeScript.of(after.code)
+        }
+    ) {
+        return block
+    }
+    if (before != '�' && !(
+            i > 0 && before.isLowerCase() && after.isLowerCase() &&
+                first[i - 1].isLowerCase() && Character.UnicodeScript.of(before.code) ==
+                Character.UnicodeScript.of(after.code)
+            )
+    ) {
+        return block
+    }
+    return block.copy(text = second, firstReading = first)
+}
+
+internal fun approvedReading(block: DialogueBlock, answer: String?) =
+    if (answer == "B") block else block.copy(text = block.firstReading ?: block.text)

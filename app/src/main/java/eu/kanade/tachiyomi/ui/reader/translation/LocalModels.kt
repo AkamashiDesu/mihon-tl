@@ -215,6 +215,7 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
         style: LocalStyle,
         prompts: List<String>,
         instruction: String = "",
+        tokenLimit: Int = 1024,
     ): String {
         initialScan.join()
         return inference.withLock {
@@ -237,7 +238,7 @@ internal class LocalModels(context: Context, private val scope: CoroutineScope) 
                         LocalStyle.EXPRESSIVE -> SamplerConfig(topK = 32, topP = 0.9, temperature = 0.7)
                     },
                     thinkingConfig = ThinkingConfig(enableThinking = false),
-                    maxOutputToken = 1024,
+                    maxOutputToken = tokenLimit,
                 )
                 prompts.map { prompt ->
                     currentCoroutineContext().ensureActive()

@@ -214,7 +214,7 @@ internal class BatchQueue<T>(
                     } else {
                         val remote = listOfNotNull(selected.primary, selected.fallback).any {
                             it != Provider.LOCAL && it != Provider.ML_KIT
-                        } || (!novel && selected.ocr == OcrEngine.CLOUD_VISION)
+                        } || (!novel && selected.ocr in listOf(OcrEngine.CLOUD_VISION, OcrEngine.OCR_SPACE))
                         if (remote) {
                             // A killed process cannot tell whether the provider billed the last request.
                             val allowed = lock.withLock guard@{
