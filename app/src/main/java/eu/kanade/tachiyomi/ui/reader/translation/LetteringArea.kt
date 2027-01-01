@@ -1,8 +1,12 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.core.graphics.get
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.InputStream
 import kotlin.math.abs
 
 // Estimate the paper from the perimeter, where there is less ink. Grow into flat space only.
@@ -98,4 +102,50 @@ private fun Bitmap.widerInterior(mask: TextBox, matches: (Int) -> Boolean): Text
         if (score(candidate) > score(best)) best = candidate
     }
     return best.takeIf { it != mask }
+}
+
+internal fun PageOverlay.matchesImage(imageWidth: Int, imageHeight: Int) =
+    width == imageWidth && height == imageHeight
+
+internal suspend fun PageOverlay.reflow(stream: (() -> InputStream)?): PageOverlay? {
+    val fallback = takeUnless { imported }
+    if (stream == null) return fallback
+    val refitNeeded = width.toLong() * height in 1L..4_000_000L && regions.size <= 256 &&
+        regions.any { it.lettering == null && it.box.height > it.box.width }
+    if (!refitNeeded && !imported) return this
+    return withContext(Dispatchers.IO) {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            stream().use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (!matchesImage(bounds.outWidth, bounds.outHeight)) return@withContext fallback
+            if (!refitNeeded) return@withContext this@reflow
+            val bitmap = stream().use { BitmapFactory.decodeStream(it) } ?: return@withContext this@reflow
+            try {
+                refit(bitmap)
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+}
+
+internal fun PageOverlay.refit(bitmap: Bitmap): PageOverlay {
+    val occupied = regions.map { it.lettering ?: it.box }.toMutableList()
+    return copy(
+        regions = regions.mapIndexed { index, block ->
+            val box = block.box
+            if (block.lettering != null || box.height <= box.width) return@mapIndexed block
+            val area = bitmap.letteringArea(block).lettering ?: return@mapIndexed block
+            if (regions.indices.any { other ->
+                    other != index && (area.intersects(regions[other].box) || area.intersects(occupied[other]))
+                }
+            ) {
+                return@mapIndexed block
+            }
+            occupied[index] = area
+            block.copy(lettering = area)
+        },
+    )
 }

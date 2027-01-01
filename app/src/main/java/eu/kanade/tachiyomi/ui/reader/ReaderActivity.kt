@@ -313,6 +313,8 @@ class ReaderActivity : BaseActivity() {
                 if (translation != null && (state.menuVisible || failed)) {
                     TranslationPanel(
                         state = checkNotNull(translation),
+                        onRetryBubble = viewModel::retryBubble,
+                        onCorrect = viewModel.translation::correct,
                         onRetry = viewModel.translation::retry,
                         onToggleOriginal = {
                             viewModel.translation.toggleOriginal()

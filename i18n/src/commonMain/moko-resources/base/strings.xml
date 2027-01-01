@@ -1329,4 +1329,7 @@
     <string name="queue_charging">Background queue requires charging</string>
     <string name="queue_estimate">Rough text storage ~%1$d KiB at 50 KiB per section or 200 KiB per comic chapter, excluding images. Cloud fees unknown. Check provider rates before starting.</string>
     <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
+    <string name="bubble_save_failed">Could not save. Check storage, leave incognito mode and reopen this chapter.</string>
+    <string name="bubble_retry">Retry with local AI</string>
+    <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
 </resources>

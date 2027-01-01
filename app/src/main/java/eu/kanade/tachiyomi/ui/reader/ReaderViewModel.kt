@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.novel.cleanTranslation
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -47,11 +48,14 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translation.BatchChapter
+import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
 import eu.kanade.tachiyomi.ui.reader.translation.MangaTranslator
+import eu.kanade.tachiyomi.ui.reader.translation.PageTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationQueue
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationSettings
 import eu.kanade.tachiyomi.ui.reader.translation.chaptersAhead
+import eu.kanade.tachiyomi.ui.reader.translation.instructions
 import eu.kanade.tachiyomi.ui.reader.translation.notifyTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.profile
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
@@ -122,7 +126,7 @@ class ReaderViewModel(
     private val downloadProvider: DownloadProvider,
     private val imageSaver: ImageSaver,
     val readerPreferences: ReaderPreferences,
-    translationSettings: TranslationSettings,
+    private val translationSettings: TranslationSettings,
     private val translationQueue: TranslationQueue,
     private val basePreferences: BasePreferences,
     private val downloadPreferences: DownloadPreferences,
@@ -156,9 +160,35 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
+    internal suspend fun retryBubble(page: PageTranslation.Success, index: Int): String? = withContext(Dispatchers.IO) {
+        val settings = translationSettings.options.value ?: return@withContext null
+        val lines = page.original.split("\n\n")
+        if (lines.size != page.overlay?.regions?.size || page.source.isEmpty()) return@withContext null
+        val text = lines.getOrNull(index)?.takeIf { it.isNotBlank() } ?: return@withContext null
+        try {
+            val instruction = instructions(page.source, settings.target, settings.prompt, novel = true)
+            val reply = translationSettings.models.translate(
+                settings.localModel,
+                LocalStyle.PRECISE,
+                listOf(text),
+                instruction,
+            )
+            cleanTranslation(text, reply, settings.prompt)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private var previousWindow = emptySet<BatchChapter>()
     internal val translation = ReaderTranslation(
         scope = viewModelScope,
+        saveCorrection = { page, before, after ->
+            check(!incognitoMode)
+            val profile = translationSettings.options.filterNotNull().first().profile()
+            translationQueue.store.correct(page.chapter, profile, page.index, before, after)
+        },
         preferredFont = { translationSettings.options.value?.comicFont },
         loadSaved = { book, options ->
             val saved = options ?: translationSettings.options.filterNotNull().first()

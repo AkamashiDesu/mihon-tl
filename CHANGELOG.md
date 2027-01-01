@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Edit saved comic bubbles in the reader. Tall bubbles can use more room on previously translated pages.
 - Let background translation wait for Wi-Fi or charging.
 - Keep nearby novel lines together in pairs when local AI struggles with longer groups.
 - Translate whole novels, selected sections or upcoming sections in the background and manage the queue from Novels.

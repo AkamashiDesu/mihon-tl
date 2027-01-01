@@ -10,11 +10,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.io.Closeable
+
+internal typealias SaveCorrection = suspend (ReaderPage, PageTranslation.Success, PageTranslation.Success) -> Unit
 
 internal sealed interface PageTranslation {
     @Serializable
@@ -40,6 +43,7 @@ internal data class TranslationState(
     val paused: Boolean,
     val problem: TranslationProblem? = null,
     val showOriginal: Boolean = false,
+    val editable: Boolean = false,
 ) {
     val working get() = !paused && (result == null || completed < total)
 }
@@ -54,6 +58,7 @@ internal class ReaderTranslation(
     private val loadSaved: suspend (ReaderChapter, TranslationOptions?) -> SavedPages = { _, _ -> emptyMap() },
     private val onReading: (ReaderChapter, TranslationOptions) -> Unit = { _, _ -> },
     private val preferredFont: () -> ComicFont? = { null },
+    private val saveCorrection: SaveCorrection? = null,
     private val createTranslator: (TranslationOptions) -> PageTranslator,
 ) {
     private val mutableState = MutableStateFlow<TranslationState?>(null)
@@ -74,7 +79,9 @@ internal class ReaderTranslation(
     fun overlays(page: ReaderPage) = state.map { current ->
         if (current == null || current.showOriginal || selected?.chapter !== page.chapter) return@map null
         (results[page.index] as? PageTranslation.Success)?.overlay?.copy(font = preferredFont() ?: options.comicFont)
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().combine(page.statusFlow) { overlay, status ->
+        overlay to (status == eu.kanade.tachiyomi.source.model.Page.State.Ready)
+    }.distinctUntilChanged().map { (overlay, _) -> overlay?.reflow(page.stream) }
 
     fun toggleOriginal() {
         val current = state.value ?: return
@@ -132,6 +139,31 @@ internal class ReaderTranslation(
         refresh()
     }
 
+    suspend fun correct(expected: PageTranslation.Success, index: Int, text: String): Boolean {
+        val save = saveCorrection ?: return false
+        val page = selected ?: return false
+        val overlay = expected.overlay ?: return false
+        if (!cachedOnly || results[page.index] !== expected || text.isBlank() || text.length > 8192) return false
+        val blocks = overlay.regions.toMutableList()
+        blocks[index] = blocks[index].copy(text = text.trim())
+        val replacement = expected.copy(
+            text = blocks.joinToString("\n\n") { it.text },
+            overlay = overlay.copy(regions = blocks),
+        )
+        try {
+            save(page, expected, replacement)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        if (results[page.index] === expected) {
+            results[page.index] = replacement
+            selected?.let(::publish)
+        }
+        return true
+    }
+
     fun retry() {
         problem = null
         results.entries.removeAll { it.value !is PageTranslation.Success }
@@ -160,6 +192,7 @@ internal class ReaderTranslation(
             paused = enginePaused,
             problem = problem,
             showOriginal = state.value?.showOriginal == true,
+            editable = cachedOnly && saveCorrection != null,
         )
     }
 

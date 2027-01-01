@@ -50,6 +50,7 @@ internal data class PageOverlay(
     val height: Int,
     val regions: List<DialogueBlock>,
     val font: ComicFont = ComicFont.AUTO,
+    val imported: Boolean = false,
 )
 
 internal fun readingOrder(
