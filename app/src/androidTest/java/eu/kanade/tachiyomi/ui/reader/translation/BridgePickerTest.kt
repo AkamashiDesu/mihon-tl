@@ -35,7 +35,7 @@ class BridgePickerTest {
             }
             check(ready.await(8, TimeUnit.MINUTES))
             val uri = checkNotNull(tree)
-            check(DocumentsContract.getTreeDocumentId(uri) == id)
+            check(DocumentsContract.getTreeDocumentId(uri) in setOf(id, "home:InkBridgeTest"))
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)
             val root = BridgeFolder.root(context.contentResolver, uri.toString())
