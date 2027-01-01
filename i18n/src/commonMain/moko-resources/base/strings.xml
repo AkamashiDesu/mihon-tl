@@ -921,10 +921,10 @@
       <!-- About section -->
     <string name="website">Website</string>
     <string name="version">Version</string>
-    <string name="inklingo_preview">InkLingo · Preview 9</string>
-    <string name="whats_new_books">Double-tap a word in a novel to start listening. Change speed during playback.</string>
-    <string name="whats_new_fonts">Preview offline Piper voices for English in Read aloud after downloading a voice pack.</string>
-    <string name="whats_new_bubbles">Try offline OCR consensus or explicitly choose OCR.Space to upload comic images.</string>
+    <string name="inklingo_preview">InkLingo · Preview 10</string>
+    <string name="whats_new_books">Tap a plus in a tight comic bubble to read the complete translation.</string>
+    <string name="whats_new_fonts">Prepare chapter audio while listening. Tap the speed label to adjust playback.</string>
+    <string name="whats_new_bubbles">Try embedded EPUB fonts in reading style and look for the new book icon.</string>
     <string name="whats_new">What\'s new</string>
     <string name="licenses">Open source licenses</string>
     <string name="privacy_policy">Privacy policy</string>
@@ -1347,4 +1347,11 @@
     <string name="narrator_id">LibriTTS-R speaker %1$d (0–903)</string>
     <string name="piper_hint">Optional Piper voices from sherpa-onnx run offline. Allow 215 MB free per installation. Alba and LibriTTS-R training datasets use CC BY 4.0. Check each model card before downloading.</string>
     <string name="hybrid_vote">Require local AI approval before correcting OCR (one candidate per page)</string>
+    <string name="audio_prepare">Prepare chapter audio while playing</string>
+    <string name="audio_estimate">Roughly %1$d MB for this chapter. Saves private clips up to 256 MB total. Pause or stop to interrupt. Resume with the same voice and text to reuse saved clips.</string>
+    <string name="audio_cleared">Saved audio deleted</string>
+    <string name="audio_clear">Delete all prepared audio</string>
+    <string name="audio_ready">Prepared %1$d of %2$d clips</string>
+    <string name="audio_full">Storage limit reached. Playing without saving new clips.</string>
+    <string name="book_typeface">Use embedded EPUB font when available</string>
 </resources>

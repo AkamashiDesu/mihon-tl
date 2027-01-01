@@ -42,6 +42,8 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         private set
     var section by mutableIntStateOf(0)
         private set
+    var embedded by mutableStateOf<android.graphics.Typeface?>(null)
+        private set
     var lines by mutableStateOf<List<String>>(emptyList())
         private set
     var loading by mutableStateOf(false)
@@ -167,6 +169,7 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         profile = result.profile
         val saved = result.saved
         glossary = result.glossary
+        if (book != item) embedded = shelf.typeface(item)
         book = item
         section = index
         lines = text

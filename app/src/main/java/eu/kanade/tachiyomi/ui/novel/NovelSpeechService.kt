@@ -38,6 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -61,6 +63,7 @@ internal data class SpeechOptions(
     val pitch: Float = 1f,
     val minutes: Int = 0,
     val translated: Boolean = false,
+    val saveAudio: Boolean = false,
 )
 
 internal class NovelSpeechService : Service() {
@@ -90,7 +93,20 @@ internal class NovelSpeechService : Service() {
     var rate by mutableFloatStateOf(1f)
         private set
 
+    private var outputPlayer: MediaPlayer? = null
+
     fun changeRate(value: Float) {
+        val player = outputPlayer
+        if (playing && player != null) {
+            try {
+                player.playbackParams = player.playbackParams.setSpeed(value)
+                rate = value
+                options = options.copy(speed = value)
+                return
+            } catch (_: IllegalStateException) {
+                // Restart the current chunk if the device cannot change speed in place.
+            }
+        }
         val active = playing
         if (active) pause()
         rate = value.coerceIn(0.5f, 2f)
@@ -100,6 +116,23 @@ internal class NovelSpeechService : Service() {
 
     private var utterance = 0L
     private val inference = Mutex()
+    private val clips by lazy { ChapterAudio(File(noBackupFilesDir, "speech-clips")) }
+    private var warmed: Pair<String, OfflineTts>? = null
+    private var expiry: Job? = null
+    var preparation by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var full by mutableStateOf(false)
+        private set
+    var cleared by mutableStateOf(false)
+        private set
+
+    fun clearAudio() {
+        stop()
+        scope.launch {
+            cleared = withContext(Dispatchers.IO) { inference.withLock { clips.clear() } }
+        }
+    }
+
     private var playback: Job? = null
     private var timer: Job? = null
     private var text: List<String> = emptyList()
@@ -175,6 +208,8 @@ internal class NovelSpeechService : Service() {
         stop()
         if (at !in lines.indices) return
         problem = null
+        cleared = false
+        full = false
         previewing = preview
         text = lines
         nextSection = advance
@@ -200,6 +235,7 @@ internal class NovelSpeechService : Service() {
     }
 
     fun stop() {
+        preparation = null
         previewing = false
         line = null
         pause()
@@ -275,7 +311,15 @@ internal class NovelSpeechService : Service() {
                         narrate(first) { speak(speech, it) }
                     }
                 } else {
-                    inference.withLock { synthesize(first, model) }
+                    expiry?.cancel()
+                    try {
+                        inference.withLock { synthesize(first, model) }
+                    } finally {
+                        expiry = scope.launch(Dispatchers.IO) {
+                            delay(45_000)
+                            inference.withLock { unload() }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -349,9 +393,15 @@ internal class NovelSpeechService : Service() {
         utterance++
     }
 
-    private suspend fun synthesize(first: Int, model: NeuralVoice) {
+    private fun unload() {
+        warmed?.second?.release()
+        warmed = null
+    }
+
+    private fun engine(model: NeuralVoice): OfflineTts {
+        warmed?.takeIf { it.first == model.digest }?.let { return it.second }
+        unload()
         val directory = model.directory(this)
-        val file = File(cacheDir, "novel-speech.wav")
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
@@ -359,29 +409,90 @@ internal class NovelSpeechService : Service() {
                     dataDir = if (model.piper) File(directory, "espeak-ng-data").path else "",
                     tokens = File(directory, "tokens.txt").path,
                 ),
-                numThreads = 2,
+                numThreads = if (model.multiple) 1 else 2,
             ),
         )
-        val engine = withContext(NonCancellable + Dispatchers.IO) { OfflineTts(null, config) }
+        return OfflineTts(null, config).also { warmed = model.digest to it }
+    }
+
+    private data class ReadyClip(
+        val part: SpokenPart,
+        val file: File,
+        val started: CompletableDeferred<Unit>? = null,
+    )
+
+    private suspend fun synthesize(first: Int, model: NeuralVoice) {
+        val save = options.saveAudio && !previewing
+        val speaker = if (model.multiple) options.speaker.coerceIn(0, 903) else 0
+        val temporary = File(cacheDir, "speech-buffer")
+        withContext(Dispatchers.IO) {
+            temporary.deleteRecursively()
+            check(temporary.mkdirs())
+            if (save) clips.inspect()
+        }
         try {
-            narrate(first) { chunk ->
-                if (chunk.any(Char::isLetterOrDigit)) {
-                    withContext(Dispatchers.Default) {
-                        val audio = engine.generate(
-                            chunk,
-                            if (model.multiple) options.speaker.coerceIn(0, 903) else 0,
-                            1f,
-                        )
-                        check(audio.samples.isNotEmpty() && audio.save(file.path))
+            var beginning = first
+            while (true) {
+                val start = offset
+                val lines = text
+                val lookup = translation
+                val snapshot = if (lookup == null) lines else lines.indices.map { lookup(it) }
+                val parts = withContext(Dispatchers.Default) {
+                    buildList {
+                        for (i in beginning until snapshot.size) {
+                            val passage = snapshot[i] ?: break
+                            addAll(spokenParts(i, passage, if (i == beginning) start else 0))
+                        }
                     }
-                    playFile(file)
                 }
+                coroutineScope {
+                    val queue = Channel<ReadyClip>(Channel.UNLIMITED)
+                    launch {
+                        for ((i, part) in parts.withIndex()) {
+                            val clip = withContext(Dispatchers.IO) {
+                                val target = clips.file(model.digest, speaker, part.text)
+                                if (save && target.length() > 44) return@withContext target
+                                val file = File(temporary, "$i.wav")
+                                val audio = engine(model).generate(part.text, speaker, 1f)
+                                currentCoroutineContext().ensureActive()
+                                check(audio.samples.isNotEmpty() && audio.save(file.path))
+                                if (save && clips.store(file, target, android.os.StatFs(file.path).availableBytes)) {
+                                    target
+                                } else {
+                                    file
+                                }
+                            }
+                            if (save) {
+                                preparation = i + 1 to parts.size
+                                if (clip.parentFile == temporary) full = true
+                            }
+                            val started = if (clip.parentFile == temporary) CompletableDeferred<Unit>() else null
+                            queue.send(ReadyClip(part, clip, started))
+                            started?.await()
+                        }
+                        queue.close()
+                    }
+                    for ((part, clip, started) in queue) {
+                        started?.complete(Unit)
+                        offset = part.start
+                        if (line != part.line) {
+                            line = part.line
+                            notify(NOTIFICATION, notification())
+                        }
+                        playFile(clip)
+                        if (clip.parentFile == temporary) withContext(Dispatchers.IO) { clip.delete() }
+                    }
+                }
+                if ((beginning until snapshot.size).any { snapshot[it] == null }) {
+                    problem = R.string.novel_not_ready
+                    return
+                }
+                text = nextSection?.invoke() ?: return
+                offset = 0
+                beginning = 0
             }
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
-                engine.release()
-                if (file.exists()) check(file.delete())
-            }
+            withContext(NonCancellable + Dispatchers.IO) { temporary.deleteRecursively() }
         }
     }
 
@@ -398,6 +509,7 @@ internal class NovelSpeechService : Service() {
                 try {
                     it.playbackParams = it.playbackParams.setSpeed(options.speed).setPitch(options.pitch)
                     it.start()
+                    outputPlayer = it
                 } catch (_: IllegalStateException) {
                     val _ = result.complete(false)
                 }
@@ -405,6 +517,7 @@ internal class NovelSpeechService : Service() {
             player.prepareAsync()
             check(result.await())
         } finally {
+            outputPlayer = null
             player.release()
         }
     }
@@ -439,6 +552,7 @@ internal class NovelSpeechService : Service() {
     }
 
     override fun onDestroy() {
+        scope.launch(NonCancellable + Dispatchers.IO) { inference.withLock { unload() } }
         scope.cancel()
         tts?.shutdown()
         audio.abandonAudioFocusRequest(focus)

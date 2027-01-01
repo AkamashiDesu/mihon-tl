@@ -63,6 +63,7 @@ internal data class ReadingStyle(
     val spacing: Float = 1.6f,
     val paper: Int = 0,
     val serif: Boolean = true,
+    val embedded: Boolean = false,
 ) {
     fun save(prefs: SharedPreferences) {
         prefs.edit { putString("style", Json.encodeToString(this@ReadingStyle)) }
@@ -145,7 +146,10 @@ internal fun ReadingStyleDialog(initial: ReadingStyle, close: () -> Unit, save: 
             ),
             draft.paper,
         ) { draft = draft.copy(paper = it) }
-        Toggle(stringResource(MR.strings.novel_serif), draft.serif) { draft = draft.copy(serif = it) }
+        Toggle(stringResource(MR.strings.book_typeface), draft.embedded) { draft = draft.copy(embedded = it) }
+        Toggle(stringResource(MR.strings.novel_serif), draft.serif) {
+            draft = draft.copy(serif = it, embedded = false)
+        }
         Text(stringResource(MR.strings.novel_text_size, draft.size))
         OptionSlider(draft.size.toFloat(), { draft = draft.copy(size = it.roundToInt()) }, valueRange = 14f..36f)
         Text(stringResource(MR.strings.novel_spacing, draft.spacing.display()))
@@ -211,6 +215,22 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
             sources,
             draft.neural.takeIf { it in sources }.orEmpty(),
         ) { draft = draft.copy(neural = it) }
+        if (selected != null) {
+            Toggle(stringResource(MR.strings.audio_prepare), draft.saveAudio) {
+                draft = draft.copy(saveAudio = it)
+            }
+            if (draft.saveAudio) {
+                val chars = if (draft.translated) {
+                    reader.translated.values.sumOf { it.length }
+                } else {
+                    reader.lines.sumOf { it.length }
+                }
+                Note(stringResource(MR.strings.audio_estimate, 1 + chars / 300))
+            }
+        }
+        TextButton(onClick = speech::clearAudio) {
+            Text(stringResource(if (speech.cleared) MR.strings.audio_cleared else MR.strings.audio_clear))
+        }
         if (selected?.multiple == true) {
             Text(stringResource(MR.strings.narrator_id, draft.speaker))
             OptionSlider(draft.speaker.toFloat(), {
@@ -328,16 +348,32 @@ internal fun PlaybackBar(speech: NovelSpeechService, reader: NovelReader) {
     val line = speech.line ?: return
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         var speed by remember(speech.rate) { mutableFloatStateOf(speech.rate) }
-        val slider = rememberSliderState(value = speed, trackRange = 0.5f..2f, steps = 14)
-        slider.value = speed
-        Text(stringResource(MR.strings.novel_rate, speed.display()))
-        Slider(state = slider, onValueChange = { speed = it }, onValueChangeFinished = {
-            speech.changeRate(speed)
-            val prefs = reader.preferences
-            val saved = Json.decodeFromString<SpeechOptions>(prefs.getString("speech", null) ?: "{}")
-            prefs.edit { putString("speech", Json.encodeToString(saved.copy(speed = speed))) }
-        })
-        Note(stringResource(MR.strings.novel_position, line + 1, speech.length))
+        var showSpeed by remember { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Note(stringResource(MR.strings.novel_position, line + 1, speech.length))
+            TextButton(onClick = { showSpeed = !showSpeed }) {
+                Text(stringResource(MR.strings.novel_rate, speed.display()))
+            }
+        }
+        speech.preparation?.let { (ready, total) ->
+            Note(
+                if (speech.full) {
+                    stringResource(MR.strings.audio_full)
+                } else {
+                    stringResource(MR.strings.audio_ready, ready, total)
+                },
+            )
+        }
+        if (showSpeed) {
+            val slider = rememberSliderState(value = speed, trackRange = 0.5f..2f, steps = 14)
+            slider.value = speed
+            Slider(state = slider, onValueChange = { speed = it }, onValueChangeFinished = {
+                speech.changeRate(speed)
+                val prefs = reader.preferences
+                val saved = Json.decodeFromString<SpeechOptions>(prefs.getString("speech", null) ?: "{}")
+                prefs.edit { putString("speech", Json.encodeToString(saved.copy(speed = speed))) }
+            })
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,

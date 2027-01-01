@@ -2,12 +2,18 @@
 
 Tap the book icon in the **Library** toolbar, or choose **More → Novels**. Tap **Import book** and choose a file in the Android picker.
 
-- EPUB imports follow the spine in the book. InkLingo extracts text from unencrypted HTML and XHTML chapters. Image-only comics belong in the comic reader. The novel reader does not reproduce page artwork, embedded fonts, scripts or complex layouts.
+- EPUB imports follow the spine in the book. InkLingo extracts text from unencrypted HTML and XHTML chapters. Image-only comics belong in the comic reader. The novel reader does not reproduce page artwork, scripts or complex layouts.
 - Plain text supports UTF-8, or UTF-16 with a byte order mark. The reader recognizes common chapter headings. In either format it divides very long chapters into smaller sections.
 - The file limit is 128 MiB for EPUB or 24 MiB for text. Decompressed EPUB content, individual chapters and total text also have limits to protect memory.
 - The shelf, text, saved translations and downloaded voices are private to this installation and excluded from Android backups. Keep the original files. Removing a book deletes its imported copy and translations, leaving the original intact.
 
 Tap the section title for the contents list. Use the arrows to change sections. **Reading style** adjusts text size, line spacing, serif type, and paper color. The reader saves the current passage when you scroll.
+
+### Embedded fonts
+
+Enable **Reading style → Use embedded EPUB font when available**. A previously imported book may need one reimport of the identical EPUB to add its font. This keeps the saved reading position and translations. The serif switch returns to a reader font.
+
+InkLingo can load one normal, unencrypted TrueType or OpenType face from a manifest-listed stylesheet and font in the EPUB. It looks for a basic body, html or paragraph family or a single regular face. Fonts are limited to 8 MB, with a 512 KB stylesheet budget. Remote files, obfuscated fonts, complex CSS and per-span formatting are unsupported. Fonts remain private with the book and stay out of translation exports. Import only trusted books.
 
 ## Translation
 
@@ -51,6 +57,14 @@ Open **Glossary** at the top of a section. Each book has a separate list for eac
 Tap **Read aloud**. Select an installed Android speech engine and a downloaded offline voice, or open **Download offline voices**. Choose **Download**, then **Use model**. Voice files are checked against pinned SHA-256 hashes and stay on the device. Pick a voice that speaks the text language. For text files without language metadata, manually choosing the voice can help.
 
 Set speed and pitch, then tap **Play from here**. You can read the original or an available translation. Narration highlights the active passage. Skip forward or back, pause, resume, or stop. Double-tap a word in either column of parallel text to start there. Long-press still selects text. Use the live slider from 0.5× to 2×. Changing speed or resuming can repeat the current word on Android engines that report ranges, or a short chunk on Piper and other engines. The optional sleep timer stops playback after 5–60 minutes. Playback advances into the next section and stops at the end of the book, when you exit the book, or when a requested translation is unavailable. Allow notifications to access pause, resume and stop outside the reader.
+
+### Faster offline narration
+
+Tap the current **Speed** label to show or hide the slider. The in-app neural voices prepare the next short clip while audio plays and keep one engine warm for up to 45 seconds after playback. Android system voices remain on demand.
+
+Choose an installed in-app voice and turn on **Prepare chapter audio while playing** to generate ahead from your starting point. Playback starts with the first clip. Watch the clip counter, pause to suspend preparation or stop to cancel. On the next play with this option enabled, matching clips can be reused even after restart. Changing the words, starting offset, speaker or model can require new audio. Rate and pitch changes reuse the same recordings. The next chapter is processed when playback reaches it. There is no separate job to render an entire book unattended.
+
+The estimate varies by voice, language and punctuation. The shared 256 MB private limit holds roughly 97 minutes of 22.05 kHz mono PCM. At the limit or with little free space the player switches to temporary clips. **Read aloud → Delete all prepared audio** clears saved recordings, including clips from removed books. These private audio files may contain sensitive material. They are excluded from exports and Android backups.
 
 ### English narration
 

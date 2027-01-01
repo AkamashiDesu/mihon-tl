@@ -350,7 +350,10 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                                     .padding(horizontal = 22.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                val font = if (style.serif) FontFamily.Serif else FontFamily.SansSerif
+                                val font = remember(style, reader.embedded) {
+                                    reader.embedded?.takeIf { style.embedded }?.let { FontFamily(it) }
+                                        ?: if (style.serif) FontFamily.Serif else FontFamily.SansSerif
+                                }
                                 if (reader.mode != ReadingMode.TRANSLATED || translation == null) {
                                     val dim = reader.mode == ReadingMode.PARALLEL && translation != null
                                     val layout = remember(original) { mutableStateOf<TextLayoutResult?>(null) }

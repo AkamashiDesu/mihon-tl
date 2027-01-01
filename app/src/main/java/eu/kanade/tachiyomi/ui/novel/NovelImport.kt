@@ -120,6 +120,12 @@ internal fun importNovel(input: File, title: String, id: String, output: File): 
             author = metadata("creator").take(200)
             language = metadata("language").trim().take(24)
             val items = pkg.select("manifest > item").associateBy { it.attr("id") }
+            val font = File(output, "embedded.font")
+            try {
+                archive.extractBookFont(opf, items.values.map { it.attr("href") to it.attr("media-type") }, font)
+            } catch (_: Exception) {
+                font.delete()
+            }
             for (ref in pkg.select("spine > itemref")) {
                 val item = items[ref.attr("idref")] ?: continue
                 if (item.attr("media-type") !in listOf("application/xhtml+xml", "text/html")) continue
@@ -155,7 +161,7 @@ internal fun importNovel(input: File, title: String, id: String, output: File): 
     return Novel(id, name, author, language, sections.names)
 }
 
-private fun InputStream.bounded(size: Int): ByteArray {
+internal fun InputStream.bounded(size: Int): ByteArray {
     val bytes = ByteArray(size)
     var offset = 0
     while (offset < size) {

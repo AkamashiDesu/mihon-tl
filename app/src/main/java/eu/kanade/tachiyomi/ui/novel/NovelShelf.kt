@@ -33,6 +33,11 @@ internal class NovelShelf(private val context: Context) {
 
     private fun folder(book: Novel) = File(root, book.id)
 
+    suspend fun typeface(book: Novel) = withContext(Dispatchers.IO) {
+        val file = File(folder(book), "embedded.font")
+        if (!file.isFile) null else runCatching { android.graphics.Typeface.Builder(file).build() }.getOrNull()
+    }
+
     fun chapter(book: Novel) = position.getInt(book.id, 0).coerceIn(book.sections.indices)
 
     fun paragraph(book: Novel) = position.getInt("${book.id}-line", 0)
@@ -87,11 +92,17 @@ internal class NovelShelf(private val context: Context) {
             }
             val id = hash.digest().toHexString()
             val target = File(root, id)
-            if (target.isDirectory) {
+            val archive = temp.inputStream().use { it.read() == 80 && it.read() == 75 }
+            if (target.isDirectory && (!archive || File(target, "embedded.font").exists())) {
                 return@withContext Json.decodeFromString<Novel>(File(target, "book.json").readText())
             }
             check(stage.deleteRecursively() && stage.mkdirs())
             val book = importNovel(temp, name.take(300), id, stage)
+            if (target.isDirectory) {
+                val font = File(stage, "embedded.font")
+                if (font.isFile) check(font.renameTo(File(target, "embedded.font")))
+                return@withContext Json.decodeFromString<Novel>(File(target, "book.json").readText())
+            }
             File(stage, "book.json").writeText(Json.encodeToString(book))
             currentCoroutineContext().ensureActive()
             check(stage.renameTo(target))
