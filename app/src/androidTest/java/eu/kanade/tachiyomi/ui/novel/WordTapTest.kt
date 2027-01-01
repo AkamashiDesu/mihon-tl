@@ -66,7 +66,7 @@ class WordTapTest {
                             point.y,
                             0,
                         )
-                        view.dispatchTouchEvent(event)
+                        assertTrue("Touch rejected: $action", view.dispatchTouchEvent(event))
                         event.recycle()
                     }
                     assertEquals(if (delta == 0L) emptyList() else listOf(text.indexOf("xuân")), results)

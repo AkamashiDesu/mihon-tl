@@ -1336,7 +1336,7 @@
     <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
     <string name="bubble_retry">Retry with local AI</string>
     <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
-    <string name="narrator_help">Double-tap a word to listen. For more offline English voices, install a compatible sherpa-onnx TTS engine (Kokoro English or Piper Lessac), select its speaker in the engine app, then reopen Read aloud and choose that Android engine.</string>
+    <string name="narrator_help">Double-tap a word to listen. For private reading, use the in-app Piper packs. External Android engines receive the text. The sherpa-onnx 2.0.4 engine logs it even offline. For Kokoro, choose the speaker in the engine app. Resume can repeat a short passage.</string>
     <string name="narrator_setup">English engine downloads and setup ↗</string>
     <string name="narrator_try">Preview in English</string>
     <string name="narrator_sample">The last train had gone. “Shall we walk?” she asked.</string>
