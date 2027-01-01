@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.novel
 
 import android.content.Context
 import android.net.Uri
-import android.system.Os
 import eu.kanade.tachiyomi.ui.reader.translation.SavedPages
 import eu.kanade.tachiyomi.ui.reader.translation.cacheId
 import kotlinx.coroutines.Dispatchers
@@ -188,13 +187,13 @@ internal class ReadingArchive(private val context: Context, private val shelf: N
                         continue
                     }
                 }
-                val destination = if (comic.matches(key)) comicTarget(key, chapters) ?: continue else key
-                val target = File(root, destination)
-                if (target.exists() || File("$target.bak").exists()) continue
-                target.parentFile?.mkdirs()
-                // A concurrent reader save must win even after the existence check.
-                Os.link(file.path, target.path)
-                added++
+                val restored = if (comic.matches(key)) {
+                    val destination = comicTarget(key, chapters) ?: continue
+                    context.appGraph.translationQueue.store.restoreMissing(file, destination.substringAfter('/'))
+                } else {
+                    shelf.restoreMissing(file, key.substringAfter('/'))
+                }
+                if (restored) added++
             }
             skipped = paths.size - added
             added

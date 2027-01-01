@@ -86,6 +86,14 @@ internal class TranslationStore(private val directory: File) {
         }
     }
 
+    suspend fun restoreMissing(staged: File, name: String) = lock.withLock {
+        val target = File(directory, name)
+        if (target.exists()) return@withLock false
+        directory.mkdirs()
+        check(staged.renameTo(target))
+        true
+    }
+
     suspend fun clear() = withContext(Dispatchers.IO) {
         lock.withLock { directory.deleteRecursively() }
     }

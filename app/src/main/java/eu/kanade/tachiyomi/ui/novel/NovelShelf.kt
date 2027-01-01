@@ -22,6 +22,15 @@ internal class NovelShelf(private val context: Context) {
     private val position = context.getSharedPreferences("novel-location", Context.MODE_PRIVATE)
     private val lock = Mutex()
 
+    suspend fun restoreMissing(staged: File, relative: String) = lock.withLock {
+        val target = File(root, relative)
+        if (target.parentFile?.isDirectory != true || target.exists() || File("$target.bak").exists()) {
+            return@withLock false
+        }
+        check(staged.renameTo(target))
+        true
+    }
+
     private fun folder(book: Novel) = File(root, book.id)
 
     fun chapter(book: Novel) = position.getInt(book.id, 0).coerceIn(book.sections.indices)
