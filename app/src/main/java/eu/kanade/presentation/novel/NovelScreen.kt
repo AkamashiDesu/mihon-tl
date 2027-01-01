@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +62,8 @@ import eu.kanade.tachiyomi.ui.novel.Novel
 import eu.kanade.tachiyomi.ui.novel.NovelReader
 import eu.kanade.tachiyomi.ui.novel.NovelSpeechService
 import eu.kanade.tachiyomi.ui.novel.ReadingMode
+import eu.kanade.tachiyomi.ui.novel.SpeechOptions
+import kotlinx.serialization.json.Json
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Delete
@@ -263,7 +266,7 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
         2 -> Color(0xFFE4E3E0)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val speaking = speech?.line
+    val speaking = speech?.line?.takeUnless { speech.previewing }
     LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect(reader::move) }
     LaunchedEffect(speaking) {
         if (speaking != null && speaking in reader.lines.indices) list.animateScrollToItem(speaking)
@@ -326,6 +329,21 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                     itemsIndexed(reader.lines) { index, original ->
                         val translation = reader.translated[index]
                         val highlight = if (index == speaking) ink.copy(alpha = 0.13f) else Color.Transparent
+                        fun listen(translated: Boolean, offset: Int) {
+                            if (speech == null || reader.loading) return
+                            val saved = Json.decodeFromString<SpeechOptions>(prefs.getString("speech", null) ?: "{}")
+                            val voice = reader.voices.state.value.installed.find { it.name == saved.neural }
+                            val locale = if (translated) reader.target else reader.language
+                            speech.start(
+                                reader.lines,
+                                index,
+                                locale,
+                                saved.copy(translated = translated),
+                                voice,
+                                offset,
+                                reader::nextForSpeech,
+                            ) { reader.translated[it] }
+                        }
                         SelectionContainer {
                             Column(
                                 Modifier.fillMaxWidth().background(highlight)
@@ -335,8 +353,11 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                                 val font = if (style.serif) FontFamily.Serif else FontFamily.SansSerif
                                 if (reader.mode != ReadingMode.TRANSLATED || translation == null) {
                                     val dim = reader.mode == ReadingMode.PARALLEL && translation != null
+                                    val layout = remember(original) { mutableStateOf<TextLayoutResult?>(null) }
                                     Text(
                                         original,
+                                        onTextLayout = { layout.value = it },
+                                        modifier = Modifier.wordTap(layout) { listen(false, it) },
                                         color = if (dim) ink.copy(alpha = 0.68f) else ink,
                                         fontFamily = font,
                                         fontSize = style.size.sp,
@@ -344,8 +365,11 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                                     )
                                 }
                                 if (reader.mode != ReadingMode.ORIGINAL && translation != null) {
+                                    val layout = remember(translation) { mutableStateOf<TextLayoutResult?>(null) }
                                     Text(
                                         translation,
+                                        onTextLayout = { layout.value = it },
+                                        modifier = Modifier.wordTap(layout) { listen(true, it) },
                                         color = ink,
                                         fontFamily = font,
                                         fontSize = style.size.sp,
@@ -359,7 +383,7 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
             }
         }
         if (speech != null && speaking != null) {
-            PlaybackBar(speech)
+            PlaybackBar(speech, reader)
         } else {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

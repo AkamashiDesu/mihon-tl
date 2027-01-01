@@ -18,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
@@ -55,6 +56,7 @@ internal data class SpeechOptions(
     val engine: String = "",
     val voice: String = "",
     val neural: String = "",
+    val speaker: Int = 0,
     val speed: Float = 1f,
     val pitch: Float = 1f,
     val minutes: Int = 0,
@@ -82,6 +84,20 @@ internal class NovelSpeechService : Service() {
     private var tts: TextToSpeech? = null
     private var loadedEngine: String? = null
     private var ready = CompletableDeferred<Boolean>()
+    private var offset = 0
+    private var nextSection: (suspend () -> List<String>?)? = null
+    var previewing by mutableStateOf(false)
+    var rate by mutableFloatStateOf(1f)
+        private set
+
+    fun changeRate(value: Float) {
+        val active = playing
+        if (active) pause()
+        rate = value.coerceIn(0.5f, 2f)
+        options = options.copy(speed = rate)
+        if (active) resume()
+    }
+
     private var utterance = 0L
     private val inference = Mutex()
     private var playback: Job? = null
@@ -139,7 +155,7 @@ internal class NovelSpeechService : Service() {
                 speech.voices.orEmpty().filter {
                     !it.isNetworkConnectionRequired &&
                         TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-                }.sortedBy { it.locale.displayName }
+                }.sortedBy { it.locale.displayName }.sortedByDescending { it.locale.language == "en" }
             }
             if (tts === speech) voices = available
         }
@@ -151,12 +167,19 @@ internal class NovelSpeechService : Service() {
         locale: String,
         settings: SpeechOptions,
         voice: NeuralVoice?,
+        from: Int = 0,
+        advance: (suspend () -> List<String>?)? = null,
+        preview: Boolean = false,
         translated: (Int) -> String?,
     ) {
         stop()
         if (at !in lines.indices) return
         problem = null
+        previewing = preview
         text = lines
+        nextSection = advance
+        rate = settings.speed
+        offset = from
         translation = if (settings.translated) translated else null
         language = locale
         options = settings
@@ -167,6 +190,7 @@ internal class NovelSpeechService : Service() {
     }
 
     fun pause() {
+        utterance++
         playing = false
         playback?.cancel()
         playback = null
@@ -176,12 +200,14 @@ internal class NovelSpeechService : Service() {
     }
 
     fun stop() {
+        previewing = false
         line = null
         pause()
         timer?.cancel()
         timer = null
         text = emptyList()
         translation = null
+        nextSection = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -191,6 +217,7 @@ internal class NovelSpeechService : Service() {
         if (next !in text.indices) return
         val wasPlaying = playing
         pause()
+        offset = 0
         line = next
         if (wasPlaying) resume() else notify(NOTIFICATION, notification())
     }
@@ -264,23 +291,44 @@ internal class NovelSpeechService : Service() {
     }
 
     private suspend fun narrate(first: Int, output: suspend (String) -> Unit) {
-        for (index in first until text.size) {
-            currentCoroutineContext().ensureActive()
-            val passage = if (options.translated) translation?.invoke(index) else text[index]
-            if (passage == null) {
-                problem = R.string.novel_not_ready
-                return
+        var beginning = first
+        while (true) {
+            for (index in beginning until text.size) {
+                currentCoroutineContext().ensureActive()
+                val passage = if (options.translated) translation?.invoke(index) else text[index]
+                if (passage == null) {
+                    problem = R.string.novel_not_ready
+                    return
+                }
+                line = index
+                notify(NOTIFICATION, notification())
+                var cursor = offset.coerceIn(0, passage.length)
+                for (chunk in passages(passage.substring(cursor), 260)) {
+                    offset = passage.indexOf(chunk, cursor).also { check(it >= 0) }
+                    cursor = offset + chunk.length
+                    output(chunk)
+                }
+                offset = 0
             }
-            line = index
-            notify(NOTIFICATION, notification())
-            output(passage)
+            text = nextSection?.invoke() ?: return
+            beginning = 0
         }
     }
 
     private suspend fun speak(speech: TextToSpeech, passage: String) {
-        val id = (++utterance).toString()
+        val generation = ++utterance
+        val id = generation.toString()
+        val base = offset
         val result = CompletableDeferred<Boolean>()
         speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) {
+                if (id == utteranceId && start in passage.indices) {
+                    scope.launch {
+                        if (generation == utterance) offset = base + start
+                    }
+                }
+            }
+
             override fun onStart(utteranceId: String) = Unit
             override fun onDone(utteranceId: String) {
                 if (id == utteranceId) result.complete(true)
@@ -298,6 +346,7 @@ internal class NovelSpeechService : Service() {
             check(speaking || result.isCompleted)
         }
         check(result.await())
+        utterance++
     }
 
     private suspend fun synthesize(first: Int, model: NeuralVoice) {
@@ -307,6 +356,7 @@ internal class NovelSpeechService : Service() {
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
                     model = File(directory, "model.onnx").path,
+                    dataDir = if (model.piper) File(directory, "espeak-ng-data").path else "",
                     tokens = File(directory, "tokens.txt").path,
                 ),
                 numThreads = 2,
@@ -314,11 +364,14 @@ internal class NovelSpeechService : Service() {
         )
         val engine = withContext(NonCancellable + Dispatchers.IO) { OfflineTts(null, config) }
         try {
-            narrate(first) { passage ->
-                for (chunk in passages(passage, 260)) {
-                    if (chunk.none(Char::isLetterOrDigit)) continue
+            narrate(first) { chunk ->
+                if (chunk.any(Char::isLetterOrDigit)) {
                     withContext(Dispatchers.Default) {
-                        val audio = engine.generate(chunk, 0, 1f)
+                        val audio = engine.generate(
+                            chunk,
+                            if (model.multiple) options.speaker.coerceIn(0, 903) else 0,
+                            1f,
+                        )
                         check(audio.samples.isNotEmpty() && audio.save(file.path))
                     }
                     playFile(file)

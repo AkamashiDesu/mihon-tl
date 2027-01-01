@@ -15,6 +15,15 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
         block(generateSequence { it.getNextEntry() })
     }
 
+    fun forEachFile(read: (String, InputStream) -> Unit) {
+        ArchiveInputStream(address, size).use { stream ->
+            while (true) {
+                val entry = stream.getNextEntry() ?: break
+                if (entry.isFile) read(entry.name, stream)
+            }
+        }
+    }
+
     fun getInputStream(entryName: String): InputStream? {
         val archive = ArchiveInputStream(address, size)
         try {

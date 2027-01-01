@@ -92,6 +92,8 @@ class NovelReaderTest {
                 settle()
                 val book = checkNotNull(reader.book)
                 assertEquals(listOf("Chapter 1", "Chapter 2"), book.sections)
+                assertEquals("A new path opened.", reader.nextForSpeech()?.get(1))
+                assertEquals(null, reader.nextForSpeech())
                 reader.go(1)
                 settle()
                 val shelf = NovelShelf(context)

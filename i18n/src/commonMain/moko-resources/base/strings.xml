@@ -595,7 +595,7 @@
     <string name="novel_speech_default">System default</string>
     <string name="novel_voice">Offline voice</string>
     <string name="novel_voice_default">Match the reading language</string>
-    <string name="novel_ai_voices">Hugging Face voices</string>
+    <string name="novel_ai_voices">Download offline voices</string>
     <string name="novel_voice_hint">MMS voices run offline after download. About 114 MB each. Models are licensed for noncommercial use under CC BY-NC 4.0.</string>
     <string name="novel_voice_license">View model and license</string>
     <string name="novel_local_hint">Only installed, offline Android voices are listed. Choose a voice manually if the book has no language metadata.</string>
@@ -1336,4 +1336,10 @@
     <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
     <string name="bubble_retry">Retry with local AI</string>
     <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
+    <string name="narrator_help">Double-tap a word to listen. For more offline English voices, install a compatible sherpa-onnx TTS engine (Kokoro English or Piper Lessac), select its speaker in the engine app, then reopen Read aloud and choose that Android engine.</string>
+    <string name="narrator_setup">English engine downloads and setup ↗</string>
+    <string name="narrator_try">Preview in English</string>
+    <string name="narrator_sample">The last train had gone. “Shall we walk?” she asked.</string>
+    <string name="narrator_id">LibriTTS-R speaker %1$d (0–903)</string>
+    <string name="piper_hint">Optional Piper voices from sherpa-onnx run offline. Allow 215 MB free per installation. Alba and LibriTTS-R training datasets use CC BY 4.0. Check each model card before downloading.</string>
 </resources>

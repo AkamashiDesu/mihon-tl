@@ -1,5 +1,21 @@
 [
   {
+    "name": "en_GB-alba-medium",
+    "language": "en-GB",
+    "bytes": 67212349,
+    "digest": "fcd45962906933eec4431d3688f7d74aaac8713c87c6717f91fd3b23463aa1a1",
+    "revision": "",
+    "tokens": ""
+  },
+  {
+    "name": "en_US-libritts_r-medium",
+    "language": "en-US",
+    "bytes": 82038311,
+    "digest": "10dc268f3e371696d721486123e2705a9fc1faa113491979fde4d88dba1f1b1c",
+    "revision": "",
+    "tokens": ""
+  },
+  {
     "name": "eng",
     "language": "en",
     "revision": "38c2aff000713a5f58fb2d6254606ec47bc9012b",

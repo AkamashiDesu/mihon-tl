@@ -140,6 +140,17 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    suspend fun nextForSpeech(): List<String>? {
+        val item = book ?: return null
+        val next = section + 1
+        if (loading || next !in item.sections.indices) return null
+        val previous = mode
+        stop()
+        show(item, next, 0)
+        mode = previous
+        return lines
+    }
+
     fun move(index: Int) {
         val currentBook = book ?: return
         if (index !in lines.indices || position.value == index) return

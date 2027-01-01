@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -161,9 +162,16 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
     }
     val state by reader.voices.state.collectAsState()
     var browser by remember { mutableStateOf(false) }
-    val installed = state.installed.associate { it.name to "MMS · ${it.title}" }
+    val installed = state.installed.associate { it.name to it.title }
     val selected = state.installed.find { it.name == draft.neural }
-    LaunchedEffect(draft.engine) { speech.discover(draft.engine) }
+    LaunchedEffect(draft.engine) {
+        if (speech.previewing) speech.stop()
+        speech.discover(draft.engine)
+    }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { if (speech.previewing) speech.stop() }
+    }
     OptionsDialog(
         stringResource(MR.strings.novel_listen),
         close,
@@ -173,12 +181,25 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
                 onClick = {
                     prefs.edit { putString("speech", Json.encodeToString(draft)) }
                     val language = if (draft.translated) reader.target else reader.language
-                    speech.start(reader.lines, reader.current, language, draft, selected) { reader.translated[it] }
+                    speech.start(
+                        reader.lines,
+                        reader.current,
+                        language,
+                        draft,
+                        selected,
+                        advance = reader::nextForSpeech,
+                    ) {
+                        reader.translated[it]
+                    }
                     close()
                 },
             ) { Text(stringResource(MR.strings.novel_start)) }
         },
     ) {
+        val sample = stringResource(MR.strings.narrator_sample)
+        TextButton(enabled = state.active == null && (draft.neural.isEmpty() || selected != null), onClick = {
+            speech.start(listOf(sample), 0, "en", draft.copy(translated = false), selected, preview = true) { null }
+        }) { Text(stringResource(MR.strings.narrator_try)) }
         if (reader.translated.isNotEmpty()) {
             Toggle(stringResource(MR.strings.novel_speak_translation), draft.translated) {
                 draft = draft.copy(translated = it)
@@ -190,6 +211,19 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
             sources,
             draft.neural.takeIf { it in sources }.orEmpty(),
         ) { draft = draft.copy(neural = it) }
+        if (selected?.multiple == true) {
+            Text(stringResource(MR.strings.narrator_id, draft.speaker))
+            OptionSlider(draft.speaker.toFloat(), {
+                draft = draft.copy(speaker = it.roundToInt())
+            }, valueRange = 0f..903f)
+            Row {
+                for (delta in listOf(-1, 1)) {
+                    TextButton(onClick = { draft = draft.copy(speaker = (draft.speaker + delta).coerceIn(0, 903)) }) {
+                        Text(if (delta < 0) "−1" else "+1")
+                    }
+                }
+            }
+        }
         if (selected == null) {
             val engines = mapOf("" to stringResource(MR.strings.novel_speech_default)) + speech.engines
             Choice(
@@ -205,10 +239,17 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
                 draft.voice.takeIf { it in voices }.orEmpty(),
             ) { draft = draft.copy(voice = it) }
             Note(stringResource(MR.strings.novel_local_hint))
+            Note(stringResource(MR.strings.narrator_help))
+            TextButton(onClick = {
+                uri.openUri("https://k2-fsa.github.io/sherpa/onnx/tts/apk-engine.html")
+            }) { Text(stringResource(MR.strings.narrator_setup)) }
         }
         TextButton(onClick = { browser = !browser }) { Text(stringResource(MR.strings.novel_ai_voices)) }
         if (browser) {
-            Voices(reader) { draft = draft.copy(neural = it) }
+            Voices(reader) {
+                if (speech.previewing) speech.stop()
+                draft = draft.copy(neural = it)
+            }
         }
         HorizontalDivider()
         Text(stringResource(MR.strings.novel_rate, draft.speed.display()))
@@ -231,13 +272,14 @@ private fun Voices(reader: NovelReader, choose: (String) -> Unit) {
     val downloads = reader.voices
     val state by downloads.state.collectAsState()
     var remove by remember { mutableStateOf<NeuralVoice?>(null) }
+    Note(stringResource(MR.strings.piper_hint))
     Note(stringResource(MR.strings.novel_voice_hint))
     if (state.failed) Note(stringResource(MR.strings.translation_model_failure))
     for (voice in state.catalog) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(voice.title, style = MaterialTheme.typography.titleSmall)
-                val modelUrl = "https://huggingface.co/facebook/mms-tts-${voice.name}"
+                val modelUrl = voice.card
                 TextButton(onClick = { context.openInBrowser(modelUrl) }) {
                     Text(stringResource(MR.strings.novel_voice_license))
                 }
@@ -282,9 +324,19 @@ private fun Voices(reader: NovelReader, choose: (String) -> Unit) {
 }
 
 @Composable
-internal fun PlaybackBar(speech: NovelSpeechService) {
+internal fun PlaybackBar(speech: NovelSpeechService, reader: NovelReader) {
     val line = speech.line ?: return
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        var speed by remember(speech.rate) { mutableFloatStateOf(speech.rate) }
+        val slider = rememberSliderState(value = speed, trackRange = 0.5f..2f, steps = 14)
+        slider.value = speed
+        Text(stringResource(MR.strings.novel_rate, speed.display()))
+        Slider(state = slider, onValueChange = { speed = it }, onValueChangeFinished = {
+            speech.changeRate(speed)
+            val prefs = reader.preferences
+            val saved = Json.decodeFromString<SpeechOptions>(prefs.getString("speech", null) ?: "{}")
+            prefs.edit { putString("speech", Json.encodeToString(saved.copy(speed = speed))) }
+        })
         Note(stringResource(MR.strings.novel_position, line + 1, speech.length))
         Row(
             Modifier.fillMaxWidth(),

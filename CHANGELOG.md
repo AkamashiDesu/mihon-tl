@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Start reading aloud at a word with a double tap, change speed while listening and continue across chapters.
+- Download and preview offline English voices for novels.
 - Export translations, novel progress and glossaries from Novels and restore missing records.
 - Let background translation wait for Wi-Fi or charging.
 - Edit saved comic bubbles in the reader. Tall bubbles can use more room on previously translated pages.

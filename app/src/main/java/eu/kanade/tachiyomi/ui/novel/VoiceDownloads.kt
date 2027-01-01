@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.novel
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import android.os.StatFs
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import mihon.core.archive.ArchiveReader
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -32,7 +34,20 @@ internal data class NeuralVoice(
     val digest: String,
     val tokens: String,
 ) {
-    val title get() = Locale.forLanguageTag(language).displayLanguage
+    val piper get() = name.startsWith("en_")
+    val multiple get() = name == "en_US-libritts_r-medium"
+    val title get() = when {
+        multiple -> "Piper · English (US) · LibriTTS-R · 82 MB"
+        piper -> "Piper · English (UK) · Alba · 67 MB"
+        else -> "MMS · " + Locale.forLanguageTag(language).displayLanguage
+    }
+    val card get() = if (piper) {
+        val locale = name.substringBefore('-')
+        val speaker = name.substringAfter('-').substringBefore('-')
+        "https://huggingface.co/rhasspy/piper-voices/blob/main/en/$locale/$speaker/medium/MODEL_CARD"
+    } else {
+        "https://huggingface.co/facebook/mms-tts-$name"
+    }
     val repository get() = "https://huggingface.co/csukuangfj/vits-mms-$name"
 
     fun directory(context: Context) = File(context.noBackupFilesDir, "voices/$name")
@@ -60,7 +75,7 @@ internal class VoiceDownloads(private val context: Context, private val scope: C
                 Json.decodeFromString<List<NeuralVoice>>(it.readText())
             }
             mutable.value = VoiceState(
-                catalog = catalog.sortedBy { it.title },
+                catalog = catalog.sortedWith(compareByDescending<NeuralVoice> { it.piper }.thenBy { it.title }),
                 installed = catalog.filterTo(mutableSetOf()) { it.directory(context).isDirectory },
             )
         }
@@ -83,8 +98,15 @@ internal class VoiceDownloads(private val context: Context, private val scope: C
                 } else {
                     check(staging.deleteRecursively() && staging.mkdirs())
                     check(StatFs(staging.path).availableBytes > voice.bytes + 128_000_000)
-                    download(voice, File(staging, "tokens.txt"), voice.tokens, 16_384)
-                    download(voice, File(staging, "model.onnx"), voice.digest, voice.bytes)
+                    if (voice.piper) {
+                        val archive = File(staging, "pack")
+                        download(voice, archive, voice.digest, voice.bytes)
+                        voice.unpack(archive, staging, currentCoroutineContext()[Job]!!)
+                        check(archive.delete())
+                    } else {
+                        download(voice, File(staging, "tokens.txt"), voice.tokens, 16_384)
+                        download(voice, File(staging, "model.onnx"), voice.digest, voice.bytes)
+                    }
                     check(staging.renameTo(destination))
                     mutable.update { it.copy(installed = it.installed + voice) }
                 }
@@ -100,7 +122,11 @@ internal class VoiceDownloads(private val context: Context, private val scope: C
     }
 
     private suspend fun download(voice: NeuralVoice, file: File, expected: String, limit: Long) {
-        val url = "${voice.repository}/resolve/${voice.revision}/${file.name}"
+        val url = if (voice.piper) {
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-${voice.name}.tar.bz2"
+        } else {
+            "${voice.repository}/resolve/${voice.revision}/${file.name}"
+        }
         client.newCall(Request.Builder().url(url).build()).awaitSuccess().use { response ->
             val input = response.body.byteStream()
             file.outputStream().use { output ->
@@ -121,4 +147,37 @@ internal class VoiceDownloads(private val context: Context, private val scope: C
         }
         check(file.matchesDigest(expected))
     }
+}
+
+internal fun NeuralVoice.unpack(archive: File, staging: File, job: Job) {
+    val prefix = "vits-piper-$name/"
+    var remaining = 125_000_000L
+    val buffer = ByteArray(65536)
+    ParcelFileDescriptor.open(archive, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+        ArchiveReader(descriptor).use { reader ->
+            reader.forEachFile { path, stream ->
+                require(path.startsWith(prefix))
+                val relative = path.removePrefix(prefix)
+                val file = when {
+                    relative == "$name.onnx" -> File(staging, "model.onnx")
+                    relative in listOf("tokens.txt", "MODEL_CARD") || relative.startsWith("espeak-ng-data/") ->
+                        File(staging, relative)
+                    else -> return@forEachFile
+                }
+                require(file.canonicalPath.startsWith(staging.canonicalPath + "/") && !file.exists())
+                file.parentFile?.mkdirs()
+                file.outputStream().use { output ->
+                    while (true) {
+                        job.ensureActive()
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        remaining -= count
+                        check(remaining >= 0)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+    }
+    check(listOf("model.onnx", "tokens.txt", "espeak-ng-data/en_dict").all { File(staging, it).length() > 0 })
 }
