@@ -99,6 +99,21 @@ internal class NovelReader(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    var archiveSkipped by mutableIntStateOf(0)
+        private set
+
+    var archiveCount by mutableIntStateOf(-1)
+        private set
+
+    fun transfer(uri: Uri, export: Boolean) = load {
+        archiveCount = -1
+        val archive = ReadingArchive(getApplication(), shelf)
+        val transferred = if (export) archive.export(uri) else archive.restore(uri)
+        archiveSkipped = archive.skipped
+        archiveCount = transferred
+        books = shelf.books()
+    }
+
     fun importBook(uri: Uri) = load {
         val imported = shelf.importBook(uri)
         books = shelf.books()

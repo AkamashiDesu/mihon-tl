@@ -22,6 +22,50 @@ import kotlin.time.Duration.Companion.minutes
 
 class NovelReaderTest {
     @Test
+    fun restoreMissingRecordsAndKeepNewerGlossary() = runTest(timeout = 4.minutes) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val shelf = NovelShelf(context)
+        val source = File(context.cacheDir, "novel-${UUID.randomUUID()}.txt")
+        val backup = File(context.cacheDir, "${source.name}.ink")
+        source.writeText("Chapter 1\n${source.name}\nBonjour")
+        val book = shelf.importBook(Uri.fromFile(source))
+        try {
+            val profile = "a".repeat(64)
+            val archive = ReadingArchive(context, shelf)
+            val uri = Uri.fromFile(backup)
+            shelf.save(book, 0, profile, mapOf(1 to "Hello"))
+            shelf.remember(book, 0, 1)
+            shelf.saveGlossary(book, "en", NovelGlossary().put("Bonjour", "Hello"))
+            assertTrue(archive.export(uri) >= 3)
+            shelf.remove(book)
+            val changed = File(context.cacheDir, "other-${source.name}")
+            changed.writeText(source.readText() + "!")
+            val other = shelf.importBook(Uri.fromFile(changed))
+            try {
+                assertTrue(other.id != book.id)
+                val restored = archive.restore(uri)
+                assertTrue(archive.skipped >= 3 && restored >= 0)
+                assertTrue(shelf.cached(other, 0, profile).isEmpty())
+                assertEquals(0, shelf.paragraph(other))
+            } finally {
+                shelf.remove(other)
+                changed.delete()
+            }
+            assertEquals(book, shelf.importBook(Uri.fromFile(source)))
+            val newer = NovelGlossary().put("Bonjour", "Hi")
+            shelf.saveGlossary(book, "en", newer)
+            assertTrue(archive.restore(uri) >= 2)
+            assertEquals(1, shelf.paragraph(book))
+            assertEquals(newer, shelf.glossary(book, "en"))
+            assertEquals("Hello", shelf.cached(book, 0, profile)[1])
+        } finally {
+            shelf.remove(book)
+            source.delete()
+            backup.delete()
+        }
+    }
+
+    @Test
     fun importTranslateReopenAndRemove() = runTest(timeout = 8.minutes) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

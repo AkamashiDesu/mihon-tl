@@ -156,6 +156,24 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
             }
         }
     }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+        if (it != null) reader.transfer(it, export = true)
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        if (it != null) reader.transfer(it, export = false)
+    }
+    Row {
+        TextButton(onClick = { export.launch("InkLingo.ink") }, enabled = !reader.loading) {
+            Text(stringResource(MR.strings.archive_export))
+        }
+        TextButton(onClick = { restore.launch(arrayOf("*/*")) }, enabled = !reader.loading) {
+            Text(stringResource(MR.strings.archive_restore))
+        }
+    }
+    Text(stringResource(MR.strings.archive_hint), style = MaterialTheme.typography.bodySmall)
+    if (reader.archiveCount >= 0) {
+        Text(stringResource(MR.strings.archive_count, reader.archiveCount, reader.archiveSkipped))
+    }
     if (reader.books.isEmpty() && !reader.loading) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),

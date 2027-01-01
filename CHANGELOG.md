@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Export translations, novel progress and glossaries from Novels and restore missing records.
 - Edit saved comic bubbles in the reader. Tall bubbles can use more room on previously translated pages.
 - Let background translation wait for Wi-Fi or charging.
 - Keep nearby novel lines together in pairs when local AI struggles with longer groups.

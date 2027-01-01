@@ -1332,4 +1332,8 @@
     <string name="bubble_save_failed">Could not save. Check storage, leave incognito mode and reopen this chapter.</string>
     <string name="bubble_retry">Retry with local AI</string>
     <string name="bubble_retry_failed">Check the local model and original dialogue. The saved bubble is unchanged.</string>
+    <string name="archive_export">Export translations</string>
+    <string name="archive_restore">Restore missing</string>
+    <string name="archive_hint">Unencrypted. Use trusted files only. Import books first. Existing translations and nonzero positions win.</string>
+    <string name="archive_count">Records transferred · %1$d · Skipped or unmatched · %2$d</string>
 </resources>
