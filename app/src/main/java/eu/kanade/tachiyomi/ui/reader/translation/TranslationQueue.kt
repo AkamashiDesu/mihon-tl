@@ -1,9 +1,14 @@
 package eu.kanade.tachiyomi.ui.reader.translation
 
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
 import android.util.AtomicFile
 import androidx.core.util.writeBytes
+import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -28,6 +33,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
 import java.io.IOException
@@ -40,6 +46,7 @@ class TranslationQueue(
     context: Context,
     @AppCoroutineScope private val scope: CoroutineScope,
     private val settings: TranslationSettings,
+    private val favorites: GetFavorites,
     private val getChapters: GetChaptersByMangaId,
     private val processor: BatchProcessor,
 ) {
@@ -57,6 +64,14 @@ class TranslationQueue(
     }
     internal val batch get() = chapters.batch
     internal val progress get() = chapters.progress
+
+    internal suspend fun archiveChapters() = favorites.await().flatMap { manga ->
+        getChapters.await(manga.id).filter { it.url.isNotBlank() && manga.url.isNotBlank() }.map { chapter ->
+            chapter.portableId(manga) to chapter
+        }
+    }.groupBy({ it.first }, { it.second }).mapNotNull { (key, matches) ->
+        matches.singleOrNull()?.let { key to it }
+    }.toMap()
 
     internal suspend fun collectChapters(manga: List<Manga>) = withContext(Dispatchers.IO) {
         manga.flatMap { title ->
@@ -91,17 +106,54 @@ internal class BatchQueue<T>(
     internal val progress = mutableProgress.asStateFlow()
     private val ready = scope.launch(Dispatchers.IO) {
         mutableBatch.value = try {
-            Json.decodeFromString(serializer, file.readFully().decodeToString())
+            Json.decodeFromString(serializer, file.readFully().decodeToString()).recovered()
         } catch (_: Exception) {
             Batch<T>()
         }
+    }
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            ready.join()
+            lock.withLock {
+                val restored = batch.value
+                if (restored.pending.isNotEmpty() && restored.paused == null) {
+                    schedule(restored, ExistingWorkPolicy.KEEP)
+                }
+            }
+        }
+    }
+
+    private fun schedule(state: Batch<T>, policy: ExistingWorkPolicy) {
+        val constraints = Constraints.Builder().setRequiresCharging(state.chargingOnly)
+        if (state.wifiOnly) {
+            if (Build.VERSION.SDK_INT >= 28) {
+                val wifi = NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                constraints.setRequiredNetworkRequest(wifi, NetworkType.UNMETERED)
+            } else {
+                constraints.setRequiredNetworkType(NetworkType.UNMETERED)
+            }
+        }
+        val request = OneTimeWorkRequestBuilder<TranslationWorker>()
+            .setConstraints(constraints.build())
+            .setInputData(workDataOf("novel" to novel))
+            .build()
+        work.enqueueUniqueWork(workName, policy, request)
     }
 
     internal fun enqueue(items: List<T>, selected: TranslationOptions) {
         edit { current ->
             val key = profile(selected)
             if (current.pending.isNotEmpty() && current.profile != key) return@edit current
-            current.append(items, key)
+            val next = current.append(items, key)
+            if (current.pending.isEmpty() && items.isNotEmpty()) {
+                next.copy(wifiOnly = selected.wifiOnly, chargingOnly = selected.chargingOnly)
+            } else {
+                next
+            }
         }
     }
 
@@ -111,7 +163,7 @@ internal class BatchQueue<T>(
 
     internal fun skip() = edit { it.advance(success = false) }
 
-    internal fun resume() = edit { it.copy(paused = null, problem = null) }
+    internal fun resume() = edit { it.copy(paused = null, problem = null, remotePending = false) }
 
     private fun edit(change: (Batch<T>) -> Batch<T>) {
         scope.launch(Dispatchers.IO) {
@@ -126,13 +178,7 @@ internal class BatchQueue<T>(
                     work.cancelUniqueWork(workName)
                 } else {
                     // Appending also covers submissions racing the previous worker's final empty check.
-                    work.enqueueUniqueWork(
-                        workName,
-                        ExistingWorkPolicy.APPEND_OR_REPLACE,
-                        OneTimeWorkRequestBuilder<TranslationWorker>()
-                            .setInputData(workDataOf("novel" to novel))
-                            .build(),
-                    )
+                    schedule(updated, ExistingWorkPolicy.APPEND_OR_REPLACE)
                 }
             }
         }
@@ -166,6 +212,23 @@ internal class BatchQueue<T>(
                     if (selected == null || profile(selected) != current.profile) {
                         BatchPause.SETTINGS
                     } else {
+                        val remote = listOfNotNull(selected.primary, selected.fallback).any {
+                            it != Provider.LOCAL && it != Provider.ML_KIT
+                        } || (!novel && selected.ocr == OcrEngine.CLOUD_VISION)
+                        if (remote) {
+                            // A killed process cannot tell whether the provider billed the last request.
+                            val allowed = lock.withLock guard@{
+                                val latest = batch.value
+                                if (latest.paused != null || latest.pending.firstOrNull() != item) return@guard false
+                                if (latest.remotePending) {
+                                    save(latest.recovered())
+                                    return@guard false
+                                }
+                                save(latest.copy(remotePending = true))
+                                batch.value.paused == null
+                            }
+                            if (!allowed) continue
+                        }
                         process(item, selected) { mutableProgress.value = it }
                         null
                     }

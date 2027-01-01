@@ -27,7 +27,7 @@ internal fun chaptersAhead(
         .map { BatchChapter(it.chapter.mangaId, it.chapter.id) }.toList()
 }
 
-internal enum class BatchPause { USER, DOWNLOAD, SETTINGS, CHAPTER, ENGINE, STORAGE }
+internal enum class BatchPause { USER, DOWNLOAD, SETTINGS, CHAPTER, ENGINE, STORAGE, INTERRUPTED }
 
 internal typealias TranslationBatch = Batch<BatchChapter>
 
@@ -35,10 +35,15 @@ internal typealias TranslationBatch = Batch<BatchChapter>
 internal data class Batch<T>(
     val pending: List<T> = emptyList(),
     val profile: String = "",
+    val wifiOnly: Boolean = false,
+    val chargingOnly: Boolean = false,
+    val remotePending: Boolean = false,
     val completed: Int = 0,
     val paused: BatchPause? = null,
     val problem: TranslationProblem? = null,
 ) {
+    fun recovered() = if (remotePending && paused == null) copy(paused = BatchPause.INTERRUPTED) else this
+
     fun percent(progress: BatchProgress?): Int {
         if (pending.isEmpty()) return if (completed > 0) 100 else 0
         val fraction = if (progress != null && progress.total > 0) {
@@ -58,6 +63,7 @@ internal data class Batch<T>(
 
     fun advance(success: Boolean) = copy(
         pending = pending.drop(1),
+        remotePending = false,
         completed = if (success) completed + 1 else completed,
         paused = null,
         problem = null,

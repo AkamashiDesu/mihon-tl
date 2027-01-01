@@ -190,6 +190,23 @@ internal fun TranslationEditor(
                 if (batchSize != null) {
                     Note(stringResource(if (novel) MR.strings.novel_queue_info else MR.strings.translation_queue_info))
                 }
+                if (batchSize != null || draft.ahead > 0) {
+                    val editable = batch.pending.isEmpty()
+                    val count = batchSize ?: draft.ahead
+                    Note(stringResource(MR.strings.queue_estimate, count * if (novel) 50L else 200L))
+                    Text(stringResource(MR.strings.queue_wifi))
+                    Switch(
+                        checked = if (editable) draft.wifiOnly else batch.wifiOnly,
+                        enabled = editable,
+                        onCheckedChange = { draft = draft.copy(wifiOnly = it) },
+                    )
+                    Text(stringResource(MR.strings.queue_charging))
+                    Switch(
+                        checked = if (editable) draft.chargingOnly else batch.chargingOnly,
+                        enabled = editable,
+                        onCheckedChange = { draft = draft.copy(chargingOnly = it) },
+                    )
+                }
                 LanguageOptions(draft, batchSize == null && !novel) { draft = it }
                 if (novel) {
                     if (batchSize == null) {

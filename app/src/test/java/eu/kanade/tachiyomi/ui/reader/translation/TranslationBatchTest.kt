@@ -16,6 +16,19 @@ import java.io.File
 
 class TranslationBatchTest {
     @Test
+    fun constraintsSurviveRestartAndOldQueuesRemainUnrestricted() {
+        val old = Json.decodeFromString<TranslationBatch>("""{"pending":[{"mangaId":1,"chapterId":2}]}""")
+        old.recovered() shouldBe old
+        old.copy(remotePending = true).recovered().paused shouldBe BatchPause.INTERRUPTED
+        old.copy(remotePending = true).advance(true).remotePending shouldBe false
+        old.wifiOnly shouldBe false
+        old.chargingOnly shouldBe false
+        val paused = old.copy(wifiOnly = true, chargingOnly = true, paused = BatchPause.ENGINE)
+        val restored = Json.decodeFromString<TranslationBatch>(Json.encodeToString(paused))
+        restored.append(old.pending, old.profile) shouldBe paused
+    }
+
+    @Test
     fun `progress counts finished chapters plus the fraction of the current chapter`() {
         val items = listOf(BatchChapter(1, 2), BatchChapter(1, 3))
         val batch = TranslationBatch(pending = items)
@@ -87,6 +100,8 @@ class TranslationBatchTest {
             comicFont = ComicFont.SERIF,
             mode = TranslationMode.CHAPTER,
             ahead = 10,
+            wifiOnly = true,
+            chargingOnly = true,
             visionKey = "private",
             servers = mapOf(Provider.DEEPL to TranslationServer(token = "private")),
         ).profile()

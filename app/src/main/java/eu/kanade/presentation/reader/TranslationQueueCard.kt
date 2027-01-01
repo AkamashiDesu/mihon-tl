@@ -123,6 +123,8 @@ internal fun TranslationQueueCard(showStorage: Boolean, novel: Boolean = false) 
                 progress = { batch.percent(progress) / 100f },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (batch.wifiOnly) Note(stringResource(MR.strings.queue_wifi))
+            if (batch.chargingOnly) Note(stringResource(MR.strings.queue_charging))
             progress?.let { item ->
                 Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 if (item.total > 0) {
@@ -137,6 +139,7 @@ internal fun TranslationQueueCard(showStorage: Boolean, novel: Boolean = false) 
                 }
             }
             val reason = when (batch.paused) {
+                BatchPause.INTERRUPTED -> MR.strings.queue_interrupted
                 BatchPause.USER -> MR.strings.translation_queue_paused
                 BatchPause.SETTINGS -> MR.strings.translation_queue_settings
                 BatchPause.DOWNLOAD -> MR.strings.translation_queue_download_failed

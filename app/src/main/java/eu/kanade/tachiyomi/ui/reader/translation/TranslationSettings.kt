@@ -86,6 +86,8 @@ internal data class TranslationOptions(
     val highDetail: Boolean = false,
     val visionKey: String = "",
     val paragraphs: Int = 1,
+    val wifiOnly: Boolean = false,
+    val chargingOnly: Boolean = false,
     val comicFont: ComicFont = ComicFont.AUTO,
 ) {
     val ocrLanguage get() = source.takeUnless { it == "auto" } ?: layout.language

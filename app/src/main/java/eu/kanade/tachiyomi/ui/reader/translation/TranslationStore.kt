@@ -6,6 +6,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
 import java.io.File
 import java.security.MessageDigest
 
@@ -16,6 +18,8 @@ internal fun TranslationOptions.profile(): String {
         mode = TranslationMode.READING,
         ahead = 0,
         paragraphs = 1,
+        wifiOnly = false,
+        chargingOnly = false,
         comicFont = ComicFont.AUTO,
         visionKey = "",
         servers = active.filter { it.configurable }.associateWith { config(it).copy(token = "") },
@@ -27,15 +31,21 @@ internal fun TranslationOptions.profile(): String {
 
 private fun String.digest() = MessageDigest.getInstance("SHA-256").digest(encodeToByteArray()).toHexString()
 
+internal fun Chapter.cacheId(count: Int?) = "$mangaId/$id/$url/$language/$count".digest()
+
+internal fun Chapter.portableId(manga: Manga): String {
+    require(manga.id == mangaId)
+    return Json.encodeToString(listOf(manga.source.toString(), manga.url, url, language)).digest()
+}
+
 internal typealias SavedPages = Map<Int, PageTranslation.Success>
 
 internal class TranslationStore(private val directory: File) {
     private val lock = Mutex()
 
     private fun file(book: ReaderChapter, profile: String): File {
-        val chapter = book.chapter
-        val id = "${chapter.mangaId}/${chapter.id}/${chapter.url}/${chapter.language}/${book.pages?.size}"
-        return File(directory, "${id.digest()}-$profile.json")
+        val id = book.chapter.cacheId(book.pages?.size)
+        return File(directory, "$id-$profile.json")
     }
 
     suspend fun load(book: ReaderChapter, profile: String): SavedPages = withContext(Dispatchers.IO) {
@@ -56,6 +66,23 @@ internal class TranslationStore(private val directory: File) {
             val temp = File(directory, "chapter.tmp")
             temp.writeText(Json.encodeToString(pages))
             check(temp.renameTo(file(book, profile)))
+        }
+    }
+
+    suspend fun correct(
+        book: ReaderChapter,
+        profile: String,
+        page: Int,
+        expected: PageTranslation.Success,
+        replacement: PageTranslation.Success,
+    ) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val target = file(book, profile)
+            val pages = Json.decodeFromString<SavedPages>(target.readText())
+            check(pages[page] == expected)
+            val temp = File(directory, "chapter.tmp")
+            temp.writeText(Json.encodeToString(pages + (page to replacement)))
+            check(temp.renameTo(target))
         }
     }
 

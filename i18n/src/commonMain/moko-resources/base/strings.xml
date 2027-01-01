@@ -1325,4 +1325,8 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+    <string name="queue_wifi">Background queue requires Wi-Fi (Android 8 uses unmetered networks only)</string>
+    <string name="queue_charging">Background queue requires charging</string>
+    <string name="queue_estimate">Rough text storage ~%1$d KiB at 50 KiB per section or 200 KiB per comic chapter, excluding images. Cloud fees unknown. Check provider rates before starting.</string>
+    <string name="queue_interrupted">A remote translation was interrupted. Resuming may repeat a billed request. Check provider usage first.</string>
 </resources>
