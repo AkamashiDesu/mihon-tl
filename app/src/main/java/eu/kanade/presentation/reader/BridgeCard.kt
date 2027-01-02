@@ -42,11 +42,10 @@ internal fun BridgeCard(book: Manga?, selection: List<Chapter>, page: ReaderPage
     val bridge = queue.bridge
     val state by bridge.state.collectAsState()
     val failed by bridge.failed.collectAsState()
-    val scope = rememberCoroutineScope()
-    val active = page?.renderedFile != null
+    val tap = inkTap()
+    val active = page?.displayedImage?.collectAsState()?.value != null
     val key = if (book != null && page != null) page.chapter.chapter.portableId(book) else null
     val current = state.jobs.find { it.key == key }
-    var expanded by remember { mutableStateOf(active || current != null) }
     var problem by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<BridgeJob?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -60,80 +59,92 @@ internal fun BridgeCard(book: Manga?, selection: List<Chapter>, page: ReaderPage
             }.isFailure
         }
     }
-    Card {
-        Column(Modifier.padding(10.dp)) {
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(stringResource(MR.strings.bridge_title))
-                if (current?.complete == true) Text(stringResource(MR.strings.bridge_complete))
+    val detail = when {
+        failed || current?.issue == true -> stringResource(MR.strings.ink_bridge_review)
+        current?.complete == true && page?.chapter?.renderedPages == null -> stringResource(MR.strings.ink_unverified)
+        current?.complete == true -> stringResource(MR.strings.ink_ready, current.pages.size)
+        current?.paused == true -> stringResource(MR.strings.bridge_paused)
+        current?.ready == true -> stringResource(MR.strings.ink_bridge_wait, current.found, current.pages.size)
+        current != null -> stringResource(MR.strings.ink_bridge_staging, current.exported, current.pages.size)
+        state.jobs.any { !it.complete } -> stringResource(MR.strings.ink_pending, state.jobs.count { !it.complete })
+        else -> null
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        bridge.scan()
+    }
+    InkFold(stringResource(MR.strings.ink_bridge), detail) {
+        var chapters by remember(book?.id) { mutableStateOf(emptyList<Chapter>()) }
+        var available by remember(book?.id) { mutableStateOf(emptyList<Chapter>()) }
+        LaunchedEffect(book?.id, selection) {
+            if (book != null) {
+                chapters = queue.bridgeChapters(book)
+                available = queue.bridgeDownloads(book, selection.ifEmpty { chapters })
             }
-            if (!expanded) return@Column
-            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                bridge.scan()
-            }
-            var chapters by remember(book?.id) { mutableStateOf(emptyList<Chapter>()) }
-            var available by remember(book?.id) { mutableStateOf(emptyList<Chapter>()) }
-            LaunchedEffect(book?.id, selection) {
-                if (book != null) {
-                    chapters = queue.bridgeChapters(book)
-                    available = queue.bridgeDownloads(book, selection.ifEmpty { chapters })
-                }
-            }
-            if (book != null && chapters.isNotEmpty()) {
-                val done = state.jobs.filter { it.complete }.map { it.key }.toSet()
-                val keys = remember(chapters) { chapters.map { it.portableId(book) } }
-                val count = keys.count { it in done }
-                Text(stringResource(MR.strings.bridge_count, count, chapters.size))
-            }
-            if (page != null && (active || current?.complete == true)) {
-                TextButton(onClick = {
-                    scope.launch {
-                        problem = runCatching {
-                            val pages = checkNotNull(page.chapter.pages)
-                            val files = if (active) null else bridge.rendered(checkNotNull(current), pages)
-                            pages.forEachIndexed { i, item -> item.renderedFile = files?.get(i) }
-                            refresh()
-                        }.isFailure
-                    }
-                }) { Text(stringResource(if (active) MR.strings.bridge_original else MR.strings.bridge_view)) }
-            }
+        }
+        if (book != null && chapters.isNotEmpty()) {
+            val done = state.jobs.filter { it.complete }.map { it.key }.toSet()
+            val keys = remember(chapters) { chapters.map { it.portableId(book) } }
+            val count = keys.count { it in done }
+            Text(stringResource(MR.strings.bridge_count, count, chapters.size))
+        }
+        if (!active && page?.chapter?.renderedPages != null) {
+            EditionSwitch(active, change = refresh)
+        }
+        InkFold(stringResource(MR.strings.ink_bridge_help)) {
+            Note(stringResource(MR.strings.bridge_steps))
             Text(stringResource(MR.strings.bridge_info), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { picker.launch(null) }) { Text(stringResource(MR.strings.bridge_pick)) }
+        }
+        Note(stringResource(MR.strings.ink_bridge_warning))
+        InkFold(stringResource(MR.strings.ink_bridge_setup), initial = state.tree.isBlank()) {
+            TextButton(onClick = {
+                tap()
+                picker.launch(null)
+            }) { Text(stringResource(MR.strings.bridge_pick)) }
             if (state.tree.isNotBlank()) {
                 Text(DocumentsContract.getTreeDocumentId(state.tree.toUri()))
                 Row {
                     Checkbox(checked = state.automatic, onCheckedChange = {
+                        tap()
                         bridge.perform { bridge.configure(state.tree, it) }
                     })
                     Text(stringResource(MR.strings.bridge_auto))
                 }
-                if (book != null) {
-                    TextButton(enabled = available.isNotEmpty(), onClick = {
-                        bridge.perform { bridge.enqueueAll(book, available) }
-                    }) { Text(stringResource(MR.strings.bridge_add, available.size)) }
-                }
             }
-            if (state.jobs.isNotEmpty()) {
-                Text(stringResource(MR.strings.bridge_steps), style = MaterialTheme.typography.bodySmall)
-                Row {
-                    TextButton(onClick = {
-                        problem = runCatching {
-                            val intent =
-                                checkNotNull(context.packageManager.getLaunchIntentForPackage("com.gaminik.i18n"))
-                            check(intent.component?.packageName == "com.gaminik.i18n")
-                            context.startActivity(intent)
-                        }.isFailure
-                    }) { Text(stringResource(MR.strings.bridge_open)) }
-                    TextButton(onClick = { bridge.scan() }) { Text(stringResource(MR.strings.bridge_scan)) }
-                }
+        }
+        if (state.tree.isNotBlank() && book != null) {
+            val existing = state.jobs.map { it.key }.toSet()
+            val unstaged = available.filterNot { it.portableId(book) in existing }
+            if (unstaged.isNotEmpty()) {
+                TextButton(onClick = {
+                    tap()
+                    bridge.perform { bridge.enqueueAll(book, unstaged) }
+                }) { Text(stringResource(MR.strings.bridge_add, unstaged.size)) }
             }
-            if (problem || failed) {
-                Text(
-                    stringResource(MR.strings.bridge_error),
-                    color = MaterialTheme.colorScheme.error,
-                )
+        }
+        if (state.jobs.any { it.ready && !it.complete }) {
+            Note(stringResource(MR.strings.ink_folders))
+        }
+        if (state.jobs.any { !it.complete }) {
+            Row {
+                TextButton(onClick = {
+                    problem = runCatching {
+                        val intent =
+                            checkNotNull(context.packageManager.getLaunchIntentForPackage("com.gaminik.i18n"))
+                        check(intent.component?.packageName == "com.gaminik.i18n")
+                        context.startActivity(intent)
+                    }.isFailure
+                }) { Text(stringResource(MR.strings.bridge_open)) }
+                TextButton(onClick = { bridge.scan() }) { Text(stringResource(MR.strings.bridge_scan)) }
             }
-            for (job in state.jobs.sortedByDescending { it.key == key }) {
-                Text(job.title, style = MaterialTheme.typography.titleSmall)
+        }
+        if (problem || failed) {
+            Text(
+                stringResource(MR.strings.bridge_error),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        for (job in state.jobs.sortedByDescending { it.key == key }) {
+            InkFold(job.title, initial = job.issue || job.paused || (job.key == key && !job.complete)) {
                 Text(
                     DocumentsContract.getTreeDocumentId(job.root.toUri()) + "/" + job.folder,
                     style = MaterialTheme.typography.bodySmall,

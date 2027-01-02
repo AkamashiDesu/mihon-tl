@@ -11,6 +11,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - `Other` - for technical stuff.
 
 ## [Unreleased]
+### Improved
+- Show verified translated comics automatically with an Original / Translated switch. Group InkLingo controls and choose haptic feedback in translation or narration settings.
+
 ### Added
 - Prepare downloaded comics for Gaminik, start the batch there and read the returned images alongside the original.
 - Tap the plus on a crowded comic bubble to see the full dialogue. Saved narrow bubbles can use more space.

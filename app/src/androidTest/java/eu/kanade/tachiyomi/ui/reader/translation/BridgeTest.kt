@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.ui.reader.loader.ArchivePageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -126,9 +127,16 @@ class BridgeTest {
                 check(job().complete)
                 val rendered = bridge.rendered(job(), originals)
                 val page = originals.first()
-                page.renderedFile = rendered.first()
+                val loaded = ReaderChapter(chapter)
+                loaded.state = ReaderChapter.State.Loaded(originals)
+                originals.forEach { it.chapter = loaded }
+                val editions = ReaderEditions(ReaderTranslation(this) { error("unexpected translation") })
+                editions.select(page)
+                editions.resolve(loaded, originals, rendered)
+                check(editions.showing.value == true)
                 check(checkNotNull(page.displayStream)().hashCopy().first == job().hashes.first())
-                page.renderedFile = null
+                editions.switch()
+                check(editions.showing.value == false)
                 check(checkNotNull(page.displayStream)().hashCopy().first == job().pages.first().hash)
                 bridge.enqueue(book, chapter.copy(id = 10, url = "/other"))
                 bridge.drain()

@@ -52,11 +52,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import eu.kanade.presentation.reader.FeedbackChoice
+import eu.kanade.presentation.reader.InkFold
 import eu.kanade.presentation.reader.Note
 import eu.kanade.presentation.reader.TranslationDialog
 import eu.kanade.presentation.reader.TranslationQueueCard
 import eu.kanade.presentation.reader.engineLabel
 import eu.kanade.presentation.reader.failureLabel
+import eu.kanade.presentation.reader.inkTap
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.novel.Novel
 import eu.kanade.tachiyomi.ui.novel.NovelReader
@@ -165,15 +168,17 @@ private fun Books(reader: NovelReader, back: () -> Unit) {
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) reader.transfer(it, export = false)
     }
-    Row {
-        TextButton(onClick = { export.launch("InkLingo.ink") }, enabled = !reader.loading) {
-            Text(stringResource(MR.strings.archive_export))
+    InkFold(stringResource(MR.strings.ink_archive)) {
+        Row {
+            TextButton(onClick = { export.launch("InkLingo.ink") }, enabled = !reader.loading) {
+                Text(stringResource(MR.strings.archive_export))
+            }
+            TextButton(onClick = { restore.launch(arrayOf("*/*")) }, enabled = !reader.loading) {
+                Text(stringResource(MR.strings.archive_restore))
+            }
         }
-        TextButton(onClick = { restore.launch(arrayOf("*/*")) }, enabled = !reader.loading) {
-            Text(stringResource(MR.strings.archive_restore))
-        }
+        Text(stringResource(MR.strings.archive_hint), style = MaterialTheme.typography.bodySmall)
     }
-    Text(stringResource(MR.strings.archive_hint), style = MaterialTheme.typography.bodySmall)
     if (reader.archiveCount >= 0) {
         Text(stringResource(MR.strings.archive_count, reader.archiveCount, reader.archiveSkipped))
     }
@@ -252,6 +257,7 @@ private enum class Tool { CONTENTS, STYLE, GLOSSARY, TRANSLATE, SECTIONS, SPEECH
 
 @Composable
 private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService?, back: () -> Unit) {
+    val tap = inkTap()
     var tool by remember { mutableStateOf<Tool?>(null) }
     val list = rememberLazyListState(reader.current)
     val prefs = reader.preferences
@@ -398,7 +404,10 @@ private fun Chapter(reader: NovelReader, book: Novel, speech: NovelSpeechService
                     enabled = !reader.loading,
                 ) { Text(stringResource(MR.strings.action_translate)) }
                 Button(
-                    onClick = { tool = Tool.SPEECH },
+                    onClick = {
+                        tap()
+                        tool = Tool.SPEECH
+                    },
                     modifier = Modifier.weight(1f),
                     enabled = speech != null && !reader.loading,
                 ) { Text(stringResource(MR.strings.novel_listen)) }

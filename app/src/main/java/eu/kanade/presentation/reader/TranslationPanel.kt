@@ -108,6 +108,9 @@ internal fun TranslationPanel(
         shadowElevation = 4.dp,
     ) {
         Column {
+            if (success?.overlay?.regions?.isNotEmpty() == true) {
+                EditionSwitch(!state.showOriginal, change = onToggleOriginal)
+            }
             Row(
                 modifier = Modifier.padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,14 +138,6 @@ internal fun TranslationPanel(
                 }
                 if (state.failed > 0) {
                     TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
-                }
-                if (success?.overlay != null || state.showOriginal) {
-                    val label = if (state.showOriginal) {
-                        MR.strings.translation_result
-                    } else {
-                        MR.strings.translation_original
-                    }
-                    TextButton(onClick = onToggleOriginal) { Text(stringResource(label)) }
                 }
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(

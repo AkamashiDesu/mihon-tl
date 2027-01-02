@@ -27,6 +27,9 @@ data class ReaderChapter(private val loadedChapter: Chapter) {
 
     var pageLoader: PageLoader? = null
 
+    internal var prefersOriginal = false
+    internal var renderedPages: List<java.io.File>? = null
+
     var requestedPage: Int = 0
 
     private var references = 0
@@ -47,6 +50,8 @@ data class ReaderChapter(private val loadedChapter: Chapter) {
             }
             pageLoader?.recycle()
             pageLoader = null
+            renderedPages = null
+            prefersOriginal = false
             state = State.Wait
         }
     }

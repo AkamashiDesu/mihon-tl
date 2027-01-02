@@ -137,6 +137,8 @@ internal fun TranslationEditor(
     bridgePage: eu.kanade.tachiyomi.ui.reader.model.ReaderPage? = null,
     onBridgeSwitch: () -> Unit = {},
 ) {
+    val rendered = bridgePage?.displayedImage?.collectAsState()?.value != null
+    val tap = inkTap()
     val settings = LocalContext.current.appGraph.translationSettings
     val saved by settings.options.collectAsState()
     val queues = LocalContext.current.appGraph.translationQueue
@@ -203,6 +205,12 @@ internal fun TranslationEditor(
             if (!novel) {
                 BridgeCard(bridgeBook, bridgeSelection, bridgePage, onBridgeSwitch)
             }
+            if (rendered) {
+                Text(stringResource(MR.strings.ink_translated), style = MaterialTheme.typography.titleMedium)
+                Note(stringResource(MR.strings.ink_translated_hint))
+                EditionSwitch(true, change = onBridgeSwitch)
+                return@Column
+            }
             TranslationQueueCard(showStorage = onStart == null, novel = novel)
             SelectionCard {
                 if (batchSize != null) {
@@ -252,36 +260,43 @@ internal fun TranslationEditor(
                     ) { draft = draft.copy(paragraphs = it) }
                     Note(stringResource(MR.strings.novel_translation_hint))
                 } else {
-                    Note(stringResource(MR.strings.translation_overlay_note))
-                    Choice(
-                        stringResource(MR.strings.comic_font),
-                        mapOf(
-                            ComicFont.AUTO to stringResource(MR.strings.comic_font_auto),
-                            ComicFont.REGULAR to stringResource(MR.strings.comic_font_regular),
-                            ComicFont.BOLD to stringResource(MR.strings.comic_font_bold),
-                            ComicFont.CONDENSED to stringResource(MR.strings.comic_font_condensed),
-                            ComicFont.SERIF to stringResource(MR.strings.comic_font_serif),
-                            ComicFont.CASUAL to stringResource(MR.strings.comic_font_casual),
-                            ComicFont.MONO to stringResource(MR.strings.comic_font_mono),
-                        ),
-                        draft.comicFont,
-                    ) { draft = draft.copy(comicFont = it) }
-                    if (draft.comicFont == ComicFont.AUTO) {
-                        Note(stringResource(MR.strings.comic_font_hint))
-                    } else {
-                        Text(
-                            stringResource(MR.strings.comic_font_sample),
-                            fontFamily = FontFamily(draft.comicFont.typeface()),
-                        )
+                    InkFold(stringResource(MR.strings.ink_layout)) {
+                        Note(stringResource(MR.strings.translation_overlay_note))
+                        Choice(
+                            stringResource(MR.strings.comic_font),
+                            mapOf(
+                                ComicFont.AUTO to stringResource(MR.strings.comic_font_auto),
+                                ComicFont.REGULAR to stringResource(MR.strings.comic_font_regular),
+                                ComicFont.BOLD to stringResource(MR.strings.comic_font_bold),
+                                ComicFont.CONDENSED to stringResource(MR.strings.comic_font_condensed),
+                                ComicFont.SERIF to stringResource(MR.strings.comic_font_serif),
+                                ComicFont.CASUAL to stringResource(MR.strings.comic_font_casual),
+                                ComicFont.MONO to stringResource(MR.strings.comic_font_mono),
+                            ),
+                            draft.comicFont,
+                        ) { draft = draft.copy(comicFont = it) }
+                        if (draft.comicFont == ComicFont.AUTO) {
+                            Note(stringResource(MR.strings.comic_font_hint))
+                        } else {
+                            Text(
+                                stringResource(MR.strings.comic_font_sample),
+                                fontFamily = FontFamily(draft.comicFont.typeface()),
+                            )
+                        }
                     }
                 }
             }
             if (!novel) {
-                SelectionCard {
+                InkFold(stringResource(MR.strings.translation_ocr), initial = error != null) {
                     RecognitionOptions(draft) { draft = it }
                 }
             }
-            SelectionCard {
+            InkFold(
+                stringResource(MR.strings.translation_primary),
+                stringResource(draft.primary.engineLabel),
+                initial =
+                error != null,
+            ) {
                 EngineOptions(draft, compact = onStart != null, update = { draft = it }) { engine ->
                     key(engine) {
                         if (engine == Provider.LOCAL) {
@@ -304,31 +319,33 @@ internal fun TranslationEditor(
                         }
                     }
                 }
-                if (engines.any { it.online }) Note(stringResource(MR.strings.translation_privacy))
-            }
-            if (!usesLocal) {
-                if (manage) {
-                    SelectionCard {
-                        ModelManager(settings.models, draft.localModel) { name ->
-                            draft = draft.copy(localModel = name)
+
+                if (!usesLocal) {
+                    if (manage) {
+                        SelectionCard {
+                            ModelManager(settings.models, draft.localModel) { name ->
+                                draft = draft.copy(localModel = name)
+                            }
                         }
+                    } else {
+                        TextButton(onClick = { manage = true }) { Text(stringResource(MR.strings.translation_manage)) }
                     }
-                } else {
-                    TextButton(onClick = { manage = true }) { Text(stringResource(MR.strings.translation_manage)) }
+                }
+                if (engines.any { it.hasModel || it == Provider.LOCAL }) {
+                    OutlinedTextField(
+                        value = draft.prompt,
+                        onValueChange = { draft = draft.copy(prompt = it.take(180)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(MR.strings.translation_instructions)) },
+                        placeholder = { Text(stringResource(MR.strings.translation_instructions_hint)) },
+                    )
                 }
             }
-            if (engines.any { it.hasModel || it == Provider.LOCAL }) {
-                OutlinedTextField(
-                    value = draft.prompt,
-                    onValueChange = { draft = draft.copy(prompt = it.take(180)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(MR.strings.translation_instructions)) },
-                    placeholder = { Text(stringResource(MR.strings.translation_instructions_hint)) },
-                )
-            }
+            if (engines.any { it.online }) Note(stringResource(MR.strings.translation_privacy))
+            FeedbackChoice()
         }
         HorizontalDivider()
-        if (error != null || saveFailed) {
+        if (!rendered && (error != null || saveFailed)) {
             Text(
                 error ?: stringResource(MR.strings.translation_save_failed),
                 color = MaterialTheme.colorScheme.error,
@@ -340,28 +357,39 @@ internal fun TranslationEditor(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
-            Button(
-                enabled = !saving && error == null && bridgePage?.renderedFile == null,
-                onClick = {
-                    val options = draft
-                    saving = true
-                    scope.launch {
-                        saveFailed = !settings.save(options, forNovel = novel)
-                        saving = false
-                        if (!saveFailed) {
-                            if (onStart == null) onDismiss() else onStart(options)
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(if (rendered) MR.strings.action_close else MR.strings.action_cancel))
+            }
+            if (!rendered) {
+                Button(
+                    enabled = !saving && error == null,
+                    onClick = {
+                        val options = draft
+                        saving = true
+                        scope.launch {
+                            saveFailed = !settings.save(options, forNovel = novel)
+                            saving = false
+                            if (!saveFailed) {
+                                tap()
+                                if (onStart == null ||
+                                    bridgePage?.renderedFile != null
+                                ) {
+                                    onDismiss()
+                                } else {
+                                    onStart(options)
+                                }
+                            }
                         }
+                    },
+                ) {
+                    val label = when {
+                        saving -> MR.strings.translation_saving
+                        batchSize != null -> MR.strings.translation_queue_add
+                        onStart == null -> MR.strings.action_save
+                        else -> MR.strings.action_translate
                     }
-                },
-            ) {
-                val label = when {
-                    saving -> MR.strings.translation_saving
-                    batchSize != null -> MR.strings.translation_queue_add
-                    onStart == null -> MR.strings.action_save
-                    else -> MR.strings.action_translate
+                    Text(stringResource(label))
                 }
-                Text(stringResource(label))
             }
         }
     }
@@ -516,7 +544,7 @@ private fun EngineOptions(
         update(options.copy(primary = engine, fallback = options.fallback?.takeUnless { it == engine }))
     }
     if (compact) {
-        Choice(label, names, options.primary, ::select)
+        Choice(label, names, options.primary, onSelect = ::select)
         Note(stringResource(options.primary.description))
         configure(options.primary)
     } else {
@@ -598,7 +626,14 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-internal fun <T> Choice(label: String, items: Map<T, String>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Choice(
+    label: String,
+    items: Map<T, String>,
+    selected: T,
+    feedback: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
+    val tap = inkTap()
     var expanded by remember { mutableStateOf(false) }
     Box {
         Surface(
@@ -625,6 +660,7 @@ internal fun <T> Choice(label: String, items: Map<T, String>, selected: T, onSel
         ) {
             items.forEach { (value, name) ->
                 DropdownMenuItem(text = { Text(name) }, onClick = {
+                    if (feedback && selected != value) tap()
                     onSelect(value)
                     expanded = false
                 })

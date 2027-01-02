@@ -44,6 +44,7 @@ internal data class TranslationState(
     val problem: TranslationProblem? = null,
     val showOriginal: Boolean = false,
     val editable: Boolean = false,
+    val savedOnly: Boolean = false,
 ) {
     val working get() = !paused && (result == null || completed < total)
 }
@@ -85,11 +86,13 @@ internal class ReaderTranslation(
 
     fun toggleOriginal() {
         val current = state.value ?: return
+        selected?.chapter?.prefersOriginal = !current.showOriginal
         mutableState.value = current.copy(showOriginal = !current.showOriginal)
     }
 
     fun start(page: ReaderPage, settings: TranslationOptions) {
         stop()
+        page.chapter.prefersOriginal = false
         lastChapter = page.chapter
         options = settings
         if (settings.mode == TranslationMode.READING && settings.ahead > 0) {
@@ -99,8 +102,17 @@ internal class ReaderTranslation(
         refresh()
     }
 
+    val live get() = selected != null && !cachedOnly
+
+    fun restoreAgain(page: ReaderPage) {
+        if (!live && page.chapter.renderedPages == null) {
+            lastChapter = null
+            select(page)
+        }
+    }
+
     fun select(page: ReaderPage) {
-        if (page.renderedFile != null) {
+        if (page.renderedFile != null || page.chapter.renderedPages != null) {
             stop()
             lastChapter = null
             return
@@ -196,8 +208,9 @@ internal class ReaderTranslation(
             failed = results.values.count { it !is PageTranslation.Success } + if (enginePaused) 1 else 0,
             paused = enginePaused,
             problem = problem,
-            showOriginal = state.value?.showOriginal == true,
+            showOriginal = page.chapter.prefersOriginal,
             editable = cachedOnly && saveCorrection != null,
+            savedOnly = cachedOnly,
         )
     }
 

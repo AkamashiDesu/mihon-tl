@@ -51,12 +51,14 @@ import eu.kanade.tachiyomi.ui.reader.translation.BatchChapter
 import eu.kanade.tachiyomi.ui.reader.translation.LocalStyle
 import eu.kanade.tachiyomi.ui.reader.translation.MangaTranslator
 import eu.kanade.tachiyomi.ui.reader.translation.PageTranslation
+import eu.kanade.tachiyomi.ui.reader.translation.ReaderEditions
 import eu.kanade.tachiyomi.ui.reader.translation.ReaderTranslation
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationQueue
 import eu.kanade.tachiyomi.ui.reader.translation.TranslationSettings
 import eu.kanade.tachiyomi.ui.reader.translation.chaptersAhead
 import eu.kanade.tachiyomi.ui.reader.translation.instructions
 import eu.kanade.tachiyomi.ui.reader.translation.notifyTranslation
+import eu.kanade.tachiyomi.ui.reader.translation.portableId
 import eu.kanade.tachiyomi.ui.reader.translation.profile
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
@@ -360,10 +362,46 @@ class ReaderViewModel(
             .map(::ReaderChapter)
     }
 
+    internal val editions = ReaderEditions(translation)
+    private val visiblePage = MutableStateFlow<ReaderPage?>(null)
+
     private var incognitoMode: Boolean = false
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
     init {
+        viewModelScope.launch {
+            visiblePage.filterNotNull().map { it.chapter.pages?.firstOrNull() }.distinctUntilChanged()
+                .filterNotNull().collectLatest { first ->
+                    val title = manga ?: return@collectLatest
+                    val chapter = first.chapter
+                    val key = chapter.chapter.portableId(title)
+                    translationQueue.bridge.state.map { state ->
+                        state.jobs.singleOrNull { it.complete && it.key == key }
+                    }.distinctUntilChanged().collectLatest load@{ job ->
+                        val pages = chapter.pages ?: return@load
+                        val files = if (job != null && chapter.pageLoader?.isLocal == true) {
+                            chapter.ref()
+                            try {
+                                translationQueue.bridge.rendered(job, pages)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            } finally {
+                                chapter.unref()
+                            }
+                        } else {
+                            null
+                        }
+                        editions.resolve(chapter, pages, files)
+                    }
+                }
+        }
+        viewModelScope.launch {
+            translationQueue.batch.map { it.completed }.distinctUntilChanged().collectLatest {
+                if (it > 0) visiblePage.value?.let(translation::restoreAgain)
+            }
+        }
         // To save state
         state.map { it.viewerChapters?.currChapter }
             .distinctUntilChanged()
@@ -618,7 +656,8 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
-        translation.select(page)
+        editions.select(page)
+        visiblePage.value = page
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed

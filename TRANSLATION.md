@@ -12,9 +12,17 @@ Translated dialogue appears over the lettering on the page. Zoom or pan to read 
 
 The reader temporarily uses its standard renderer and uncropped paged images during translation. Stopping translation restores the preferred renderer and border setting. WebGPU filters and paired spreads are unavailable while using the standard renderer.
 
+## Saved editions
+
+Tap the center to reveal **Original / Translated** on a verified image edition or a page with a saved overlay. Original stays selected while the chapter is loaded. Reopening after the chapter is unloaded starts with translations again. For another engine, select Original before starting a new translation. Opening a chapter checks local files without starting a new translation job. An explicitly started **As I read** session can still follow you across chapters.
+
+Saved text requires a complete chapter for the matching translation profile. InkLingo can display that text if there is no verified image edition. If a folder import finishes during reading, it honors your view choice. An active translation session takes priority.
+
+Choose **InkLingo haptics** in Translation settings or **Narration settings** in the novel speech dialog. Off, Subtle (default) and Expressive affect InkLingo controls. Feedback depends on Android settings and device hardware.
+
 ## Comic lettering
 
-Open **Translate → Comic lettering** to preview a font. **Auto** estimates regular, bold or condensed lettering from the original lines and the amount of ink in each bubble. The OCR engines do not reliably report exact font names. Choose sans serif, bold, condensed bold, serif, casual or monospace to override the estimate on every page. Android may substitute a font for characters the chosen face lacks.
+Open **Translate → Lettering** to preview a font. **Auto** estimates regular, bold or condensed lettering from the original lines and the amount of ink in each bubble. The OCR engines do not reliably report exact font names. Choose sans serif, bold, condensed bold, serif, casual or monospace to override the estimate on every page. Android may substitute a font for characters the chosen face lacks.
 
 For vertical text, InkLingo looks for clear space across the middle of the bubble and wraps the translation there. The reader checks the final lettering size and repeated word breaks. If text would be smaller than 11 sp at the current page scale or break repeatedly inside words, tap the **+** in the bubble to read the entire translation in a scrollable, selectable dialog. Close it with **OK**. The transcript remains available. Reopening narrow saved overlays can fit the lettering again against the original artwork without translating or changing the saved file. Manual font changes also work on saved pages.
 
@@ -115,11 +123,11 @@ Set charging and Wi-Fi requirements before starting a new background queue. Andr
 
 ## Gaminik folder bridge (optional)
 
-1. In **More → Settings → Translation** expand **Gaminik folder bridge**. Pick a dedicated, writable local subfolder outside the download library. Both apps must be able to select it. InkLingo remembers the Android folder permission. Picking a different folder disables automatic staging and affects new jobs only.
-2. Open a downloaded chapter → **Translate → Gaminik folder bridge → Prepare downloaded chapters**. You can also select downloaded chapters from one title and use the bulk translation dialog. The optional automatic switch stages **all future successful comic downloads**, including other queues. It starts off. Turning it off leaves existing jobs running.
+1. In **More → Settings → Translation** expand **Gaminik → Folders and automatic export**. Pick a dedicated, writable local subfolder outside the download library. Both apps must be able to select it. InkLingo remembers the Android folder permission. Picking a different folder disables automatic staging and affects new jobs only.
+2. Open a downloaded chapter → **Translate → Gaminik → Prepare existing downloads**. You can also select downloaded chapters from one title and use the bulk translation dialog. The optional automatic switch stages **all future successful comic downloads**, including other queues. It starts off. Turning it off leaves existing jobs running.
 3. Wait for **Ready**. Open Gaminik → **Batch Image Translation**. For this chapter choose the displayed Ink folder’s **Source** as input and **Results** as output. Check direction, layout, recognition and engine costs. Tap **Start Translation** in Gaminik once per folder. InkLingo cannot start it, log in or read your balance. Gaminik can skip existing files, so use a fresh job for a new translation.
 4. Return to the reader or tap **Scan results**. Android can run delayed checks roughly every 30 minutes while work is pending and storage allows. Resolve missing images, duplicates or access problems first. Re-select the same folder to restore a lost grant. If an exported file was interrupted or edited, remove the job and prepare a fresh one.
-5. In the reader’s translation dialog choose **Read Gaminik images**. **Show original pages** restores the normal reader and any saved overlays. This choice lasts while the chapter is loaded. Rendered text is part of the image and cannot be edited like a speech bubble. Keep the original chapter downloaded.
+5. Open the downloaded chapter. InkLingo checks the original pages and imported images against their saved hashes. Once verified, the imported edition takes precedence over saved overlays. While checking, the original or matching saved text can appear. A partial or mismatched set never becomes a rendered edition. Rendered text cannot be edited like speech bubbles. Keep the original download.
 
 **Matching and storage.** Each job uses its own folder. Inputs are numbered from 0001 in reader order. Results must preserve the exact number stem and pixel dimensions, with PNG, JPG/JPEG or WebP extensions. This is a conservative import rule, not a guarantee about Gaminik naming. Check every page before manually renaming unexpected results. Do not mix chapters. A complete set of byte-identical copies is rejected. Matching cannot determine whether the translation is accurate or detect all same-sized page swaps. Up to 2,000 still images per job, 48 MiB and 48 megapixels per page. No PDF, animated-page or split-page workflow.
 

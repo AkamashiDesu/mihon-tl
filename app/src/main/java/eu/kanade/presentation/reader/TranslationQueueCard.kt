@@ -116,10 +116,12 @@ internal fun TranslationQueueCard(showStorage: Boolean, novel: Boolean = false) 
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     if (batch.pending.isEmpty() && !showStorage) return
-    SelectionCard {
-        val title = if (novel) MR.strings.novel_queue else MR.strings.translation_queue
-        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-        Note(stringResource(MR.strings.translation_queue_count, batch.completed, batch.pending.size))
+    val title = if (novel) MR.strings.novel_queue else MR.strings.translation_queue
+    InkFold(
+        stringResource(title),
+        stringResource(MR.strings.translation_queue_count, batch.completed, batch.pending.size),
+        initial = batch.pending.isNotEmpty(),
+    ) {
         if (batch.pending.isNotEmpty()) {
             LinearProgressIndicator(
                 progress = { batch.percent(progress) / 100f },

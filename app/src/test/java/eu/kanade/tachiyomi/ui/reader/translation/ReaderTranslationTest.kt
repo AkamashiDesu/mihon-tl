@@ -11,6 +11,103 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
 class ReaderTranslationTest {
+    @Test
+    fun `rendered editions follow loaded chapter without starting translation`() = runTest {
+        val pages = chapterPages()
+        val book = pages.first().chapter
+        val other = chapterPages()
+        val files = pages.map { java.io.File(it.index.toString()) }
+        val reader = ReaderTranslation(this) { error("unexpected translation") }
+        val editions = ReaderEditions(reader)
+        editions.select(pages[1])
+        editions.resolve(book, pages, files.take(2))
+        editions.showing.value shouldBe null
+        editions.resolve(book, pages, files)
+        editions.showing.value shouldBe true
+        pages.map { it.renderedFile } shouldBe files
+        editions.switch()
+        editions.select(pages[2])
+        editions.resolve(book, pages, files)
+        editions.showing.value shouldBe false
+        pages.all { it.renderedFile == null } shouldBe true
+        editions.select(other.first())
+        editions.resolve(book, pages, files)
+        editions.showing.value shouldBe null
+        editions.resolve(other.first().chapter, other, files)
+        editions.showing.value shouldBe true
+        editions.resolve(other.first().chapter, other, null)
+        editions.showing.value shouldBe null
+        editions.select(pages.first())
+        editions.showing.value shouldBe false
+        editions.switch()
+        editions.showing.value shouldBe true
+        yield()
+        reader.state.value shouldBe null
+    }
+
+    @Test
+    fun `late import supersedes cached text but respects manual choice`() = runTest {
+        val pages = chapterPages()
+        val block = DialogueBlock("Hello", TextBox(10, 10, 90, 50))
+        val saved = PageTranslation.Success(block.text, overlay = PageOverlay(100, 200, listOf(block)))
+        val reader = ReaderTranslation(this, loadSaved = { _, _ -> pages.associate { it.index to saved } }) {
+            error("unexpected translation")
+        }
+        val editions = ReaderEditions(reader)
+        editions.select(pages.first())
+        yield()
+        reader.overlays(pages.first()).first()?.regions?.single()?.text shouldBe "Hello"
+        reader.toggleOriginal()
+        editions.select(pages.last())
+        editions.resolve(pages.first().chapter, pages, pages.map { java.io.File(it.index.toString()) })
+        editions.showing.value shouldBe false
+        editions.switch()
+        reader.overlays(pages.last()).first() shouldBe null
+        reader.state.value shouldBe null
+    }
+
+    @Test
+    fun `feedback respects off and platform support`() {
+        val modes = eu.kanade.presentation.reader.InkPulse.entries
+        modes[0].effect(27) shouldBe null
+        modes[1].effect(27) shouldBe android.view.HapticFeedbackConstants.KEYBOARD_TAP
+        modes[2].effect(27) shouldBe android.view.HapticFeedbackConstants.CONTEXT_CLICK
+        modes[2].effect(30) shouldBe android.view.HapticFeedbackConstants.CONFIRM
+    }
+
+    @Test
+    fun `no saved edition offers nothing and verified images replace a displayed overlay`() = runTest {
+        val pages = chapterPages()
+        val block = DialogueBlock("Text", TextBox(10, 10, 90, 50))
+        var cache = emptyMap<Int, PageTranslation.Success>()
+        val reader = ReaderTranslation(this, loadSaved = { _, _ -> cache }) { error("unexpected translation") }
+        val editions = ReaderEditions(reader)
+        editions.select(pages.first())
+        yield()
+        editions.showing.value shouldBe null
+        reader.state.value shouldBe null
+        val saved = PageTranslation.Success(block.text, overlay = PageOverlay(100, 200, listOf(block)))
+        cache = mapOf(0 to saved)
+        reader.restoreAgain(pages.first())
+        yield()
+        reader.state.value shouldBe null
+        cache = pages.associate { it.index to saved }
+        reader.restoreAgain(pages.first())
+        yield()
+        reader.overlays(pages.first()).first()?.regions?.single()?.text shouldBe "Text"
+        val files = pages.map { java.io.File(it.index.toString()) }
+        editions.resolve(pages.first().chapter, pages, files)
+        editions.showing.value shouldBe true
+        reader.overlays(pages.first()).first() shouldBe null
+        reader.state.value shouldBe null
+        editions.switch()
+        editions.select(pages.last())
+        reader.restoreAgain(pages.last())
+        yield()
+        editions.showing.value shouldBe false
+        reader.state.value shouldBe null
+    }
+
     private fun chapterPages(): List<ReaderPage> {
         val book = ReaderChapter(Chapter.create())
         return List(3) { ReaderPage(it).apply { chapter = book } }.also {

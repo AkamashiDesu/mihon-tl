@@ -1,11 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ink_feedback">InkLingo haptics</string>
+    <string name="ink_subtle">Subtle</string>
+    <string name="ink_expressive">Expressive</string>
+    <string name="ink_expanded">Expanded</string>
+    <string name="ink_collapsed">Collapsed</string>
+    <string name="ink_ready">Ready · %1$d pages</string>
+    <string name="ink_pending">%1$d in progress</string>
+    <string name="ink_bridge">Gaminik</string>
+    <string name="ink_bridge_setup">Folders and automatic export</string>
+    <string name="ink_bridge_help">How it works · privacy and costs</string>
+    <string name="ink_bridge_warning">Shared copies may sync. Gaminik can upload pages or text and use coins.</string>
+    <string name="ink_bridge_wait">Waiting for results · %1$d/%2$d</string>
+    <string name="ink_bridge_staging">Preparing · %1$d/%2$d</string>
+    <string name="ink_bridge_review">Needs attention</string>
+    <string name="ink_unverified">Imported · awaiting page verification</string>
+    <string name="ink_archive">Reading archive</string>
+    <string name="ink_audio">Narration settings</string>
+    <string name="ink_layout">Lettering</string>
+    <string name="ink_translated">Reading translated images</string>
+    <string name="ink_translated_hint">Choose Original in the reader to use another translator.</string>
     <string name="bridge_title">Gaminik folder bridge</string>
     <string name="bridge_complete"> ✓ Translated images imported</string>
     <string name="bridge_info">Choose a dedicated local folder. Exported pages and results are visible there and may sync if you choose cloud storage. Allow about three extra chapter copies for source, results and private import. Gaminik may send images or text online and charge coins. Annual or lifetime Pro batch limit is 200,000 characters per day.</string>
     <string name="bridge_pick">Choose bridge folder</string>
-    <string name="bridge_auto">Automatically export all future successful comic downloads to this folder</string>
-    <string name="bridge_add">Prepare downloaded chapters (%1$d)</string>
+    <string name="bridge_auto">Stage new downloads automatically</string>
+    <string name="bridge_add">Prepare existing downloads (%1$d)</string>
+    <string name="ink_folders">Pick Source for input and Results for output. Don’t pick the chapter folder itself.</string>
     <string name="bridge_steps">Wait for Ready. In Gaminik → Batch Image Translation, choose Source and Results inside the same Ink folder and tap Start Translation. Return here to scan. Keep the numbered filenames and original dimensions.</string>
     <string name="bridge_open">Open Gaminik</string>
     <string name="bridge_scan">Scan results</string>

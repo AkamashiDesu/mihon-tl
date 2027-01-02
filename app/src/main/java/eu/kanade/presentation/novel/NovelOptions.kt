@@ -40,7 +40,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import eu.kanade.presentation.reader.Choice
+import eu.kanade.presentation.reader.FeedbackChoice
+import eu.kanade.presentation.reader.InkFold
 import eu.kanade.presentation.reader.Note
+import eu.kanade.presentation.reader.inkTap
 import eu.kanade.tachiyomi.ui.novel.NeuralVoice
 import eu.kanade.tachiyomi.ui.novel.NovelReader
 import eu.kanade.tachiyomi.ui.novel.NovelSpeechService
@@ -106,7 +109,11 @@ private fun OptionsDialog(
 private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = change)
+        val tap = inkTap()
+        Switch(checked = checked, onCheckedChange = {
+            tap()
+            change(it)
+        })
     }
 }
 
@@ -274,15 +281,18 @@ internal fun SpeechDialog(reader: NovelReader, speech: NovelSpeechService, close
         HorizontalDivider()
         Text(stringResource(MR.strings.novel_rate, draft.speed.display()))
         OptionSlider(draft.speed, { draft = draft.copy(speed = it) }, valueRange = 0.5f..2f, steps = 14)
-        Text(stringResource(MR.strings.novel_pitch, draft.pitch.display()))
-        OptionSlider(draft.pitch, { draft = draft.copy(pitch = it) }, valueRange = 0.6f..1.5f, steps = 8)
-        Choice(
-            stringResource(MR.strings.novel_sleep),
-            mapOf(0 to stringResource(MR.strings.disabled)) +
-                listOf(5, 10, 15, 30, 45, 60).associateWith { stringResource(MR.strings.novel_minutes, it) },
-            draft.minutes,
-        ) { draft = draft.copy(minutes = it) }
-        Note(stringResource(MR.strings.novel_audio_hint))
+        InkFold(stringResource(MR.strings.ink_audio)) {
+            FeedbackChoice()
+            Text(stringResource(MR.strings.novel_pitch, draft.pitch.display()))
+            OptionSlider(draft.pitch, { draft = draft.copy(pitch = it) }, valueRange = 0.6f..1.5f, steps = 8)
+            Choice(
+                stringResource(MR.strings.novel_sleep),
+                mapOf(0 to stringResource(MR.strings.disabled)) +
+                    listOf(5, 10, 15, 30, 45, 60).associateWith { stringResource(MR.strings.novel_minutes, it) },
+                draft.minutes,
+            ) { draft = draft.copy(minutes = it) }
+            Note(stringResource(MR.strings.novel_audio_hint))
+        }
     }
 }
 
@@ -346,12 +356,16 @@ private fun Voices(reader: NovelReader, choose: (String) -> Unit) {
 @Composable
 internal fun PlaybackBar(speech: NovelSpeechService, reader: NovelReader) {
     val line = speech.line ?: return
+    val tap = inkTap()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         var speed by remember(speech.rate) { mutableFloatStateOf(speech.rate) }
         var showSpeed by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note(stringResource(MR.strings.novel_position, line + 1, speech.length))
-            TextButton(onClick = { showSpeed = !showSpeed }) {
+            androidx.compose.material3.FilledTonalButton(onClick = {
+                tap()
+                showSpeed = !showSpeed
+            }) {
                 Text(stringResource(MR.strings.novel_rate, speed.display()))
             }
         }
@@ -364,7 +378,7 @@ internal fun PlaybackBar(speech: NovelSpeechService, reader: NovelReader) {
                 },
             )
         }
-        if (showSpeed) {
+        androidx.compose.animation.AnimatedVisibility(showSpeed) {
             val slider = rememberSliderState(value = speed, trackRange = 0.5f..2f, steps = 14)
             slider.value = speed
             Slider(state = slider, onValueChange = { speed = it }, onValueChangeFinished = {
@@ -379,16 +393,28 @@ internal fun PlaybackBar(speech: NovelSpeechService, reader: NovelReader) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { speech.skip(-1) }, enabled = line > 0) {
+            IconButton(onClick = {
+                tap()
+                speech.skip(-1)
+            }, enabled = line > 0) {
                 Icon(MaterialSymbols.Rounded.SkipPrevious, stringResource(MR.strings.novel_previous))
             }
-            Button(onClick = { if (speech.playing) speech.pause() else speech.resume() }) {
+            Button(onClick = {
+                tap()
+                if (speech.playing) speech.pause() else speech.resume()
+            }) {
                 Text(stringResource(if (speech.playing) MR.strings.action_pause else MR.strings.action_resume))
             }
-            IconButton(onClick = { speech.skip(1) }, enabled = line + 1 < speech.length) {
+            IconButton(onClick = {
+                tap()
+                speech.skip(1)
+            }, enabled = line + 1 < speech.length) {
                 Icon(MaterialSymbols.Rounded.SkipNext, stringResource(MR.strings.novel_next))
             }
-            TextButton(onClick = speech::stop) { Text(stringResource(MR.strings.novel_stop)) }
+            TextButton(onClick = {
+                tap()
+                speech.stop()
+            }) { Text(stringResource(MR.strings.novel_stop)) }
         }
     }
 }

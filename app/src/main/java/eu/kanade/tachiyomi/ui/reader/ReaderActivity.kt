@@ -72,6 +72,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
+import eu.kanade.presentation.reader.EditionSwitch
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlay
@@ -121,6 +122,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
@@ -297,9 +299,10 @@ class ReaderActivity : BaseActivity() {
                 )
 
                 val translation by viewModel.translation.state.collectAsState()
+                val edition by viewModel.editions.showing.collectAsState()
                 val result = translation?.result
                 LaunchedEffect(translation?.page, result) {
-                    if (result is PageTranslation.Success && result.overlay == null) {
+                    if (translation?.savedOnly != true && result is PageTranslation.Success && result.overlay == null) {
                         toast(
                             if (result.original.isBlank()) {
                                 MR.strings.translation_empty
@@ -310,7 +313,13 @@ class ReaderActivity : BaseActivity() {
                     }
                 }
                 val failed = result != null && result !is PageTranslation.Success
-                if (translation != null && (state.menuVisible || failed)) {
+                if (edition != null && state.menuVisible && translation == null) {
+                    EditionSwitch(
+                        translated = edition == true,
+                        modifier = Modifier.align(Alignment.Center),
+                        change = { viewModel.editions.switch() },
+                    )
+                } else if (translation != null && (state.menuVisible || failed)) {
                     TranslationPanel(
                         state = checkNotNull(translation),
                         onRetryBubble = viewModel::retryBubble,
@@ -318,7 +327,6 @@ class ReaderActivity : BaseActivity() {
                         onRetry = viewModel.translation::retry,
                         onToggleOriginal = {
                             viewModel.translation.toggleOriginal()
-                            hideMenu()
                         },
                         onStop = viewModel.translation::stop,
                         modifier = if (state.menuVisible) {
@@ -375,13 +383,11 @@ class ReaderActivity : BaseActivity() {
                         bridgeSelection = listOf(dialog.page.chapter.chapter),
                         bridgePage = dialog.page,
                         onBridgeSwitch = {
-                            viewModel.translation.stop()
+                            viewModel.editions.switch()
                             onDismissRequest()
-                            updateViewer()
-                            viewModel.state.value.viewerChapters?.let(::setChapters)
-                            viewModel.translation.select(dialog.page)
                         },
                         onStart = {
+                            viewModel.editions.startLive(dialog.page)
                             viewModel.translation.start(dialog.page, it)
                             onDismissRequest()
                             setMenuVisibility(false)
@@ -476,6 +482,19 @@ class ReaderActivity : BaseActivity() {
             .distinctUntilChanged()
             .filterNotNull()
             .onEach(::setChapters)
+            .launchIn(lifecycleScope)
+
+        viewModel.editions.showing
+            .distinctUntilChangedBy { it == true }
+            .drop(1)
+            .onEach {
+                if (settingsViewModel.isWebGpu.get()) {
+                    viewModel.state.value.viewerChapters?.let { chapters ->
+                        updateViewer()
+                        setChapters(chapters)
+                    }
+                }
+            }
             .launchIn(lifecycleScope)
 
         // WebGPU has its own surface. Use the view renderer and uncropped source coordinates while translating.

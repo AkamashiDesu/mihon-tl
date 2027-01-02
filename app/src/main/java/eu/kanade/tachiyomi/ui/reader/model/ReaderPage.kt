@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.ui.reader.model
 
 import eu.kanade.tachiyomi.source.model.Page
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import java.io.File
 import java.io.InputStream
 
 open class ReaderPage(
@@ -12,7 +16,16 @@ open class ReaderPage(
     var stream: (() -> InputStream)? = null,
 ) : Page(url, imageUrl, musicKey) {
 
-    internal var renderedFile: java.io.File? = null
+    private val image = MutableStateFlow<File?>(null)
+    private val sourcePage get() = (this as? InsertPage)?.parent ?: this
+    internal val displayedImage get() = sourcePage.image.asStateFlow()
+    internal val displayStatus get() = statusFlow.combine(sourcePage.image) { status, _ -> status }
+    internal var renderedFile: File?
+        get() = sourcePage.image.value
+        set(value) {
+            sourcePage.image.value = value
+        }
+
     internal val displayStream: (() -> InputStream)?
         get() = renderedFile?.let { file ->
             { runCatching { file.inputStream() }.getOrElse { checkNotNull(stream)() } }
